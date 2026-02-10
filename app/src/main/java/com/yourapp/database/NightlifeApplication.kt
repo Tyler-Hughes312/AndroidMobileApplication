@@ -1,8 +1,9 @@
 package com.yourapp.database
 
-// Prompt: Connect to an SQLite database in this repository; create the database using the
-// structure of the user database with MVVM already created. Application subclass that
-// builds the SQLite DB (nightlife_db) and exposes it and all repositories for MVVM.
+// -------- AI usage (prompts) --------
+// Prompt: "Connect to an SQLite database... using the structure of the user database with MVVM already created."
+//         → Application builds nightlife_db and exposes all repositories.
+// Prompt: "where can i find the user database" → Log in onCreate with getDatabasePath("nightlife_db").absolutePath.
 
 import android.app.Application
 import android.util.Log
