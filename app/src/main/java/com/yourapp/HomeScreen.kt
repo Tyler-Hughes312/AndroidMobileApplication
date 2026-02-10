@@ -1,0 +1,248 @@
+package com.yourapp
+
+// -------- AI usage (prompts) --------
+// Prompt: "there is an existing homeScreen kt and mainActivity should use it instead of the xml in layout"
+//         → Added imports, Material3 APIs (TopAppBar, Card, Scaffold, FAB), and fixed icons so MainActivity can use NightLifeHomeScreen.
+// Prompt: "no instead of the xml make the homescreen kotlin the home page" → Home screen is this Compose screen (not activity_home.xml).
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NightLifeHomeScreen(
+    mockBars: List<Bar>,
+    mockFriends: List<Friend>,
+    mapImageRes: Int
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                actions = {
+                    IconButton(onClick = { /* TODO: Bell click */ }) {
+                        Icon(imageVector = Icons.Filled.Notifications, contentDescription = "Notifications")
+                    }
+                    IconButton(onClick = { /* TODO: Menu click */ }) {
+                        Icon(imageVector = Icons.Filled.Menu, contentDescription = "Menu")
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { /* TODO: Map pin */ }, containerColor = Color(0xFF6366F1)) {
+                Icon(Icons.Filled.Place, contentDescription = "Map Pin", tint = Color.White)
+            }
+        }
+    ) { paddingValues ->
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
+                .background(Color(0xFFF1F5F9))
+        ) {
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Friends/Social Card
+            Card(
+                shape = RoundedCornerShape(32.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF6366F1)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Social", color = Color(0xFFE0E7FF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("See your friends", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.padding(top = 8.dp)) {
+                        mockFriends.take(3).forEach { friend ->
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF94A3B8))
+                                    .border(2.dp, Color(0xFF6366F1), CircleShape)
+                                    .offset(x = (-12).dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, Color(0xFF6366F1), CircleShape)
+                                .background(Color(0xFF4F46E5)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("+5", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Explore Map Card
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE2E8F0))) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(16.dp)
+                            .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Place, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("You are here", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1E293B))
+                        }
+                    }
+                    // Floating Map Pin
+                    Icon(Icons.Filled.Place, contentDescription = null, tint = Color.White,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .align(Alignment.TopStart)
+                            .offset(x = 60.dp, y = 60.dp)
+                            .background(Color(0xFF7C3AED), CircleShape)
+                            .padding(4.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Top Spots RecyclerView equivalent
+            Text(
+                "Top Spots Near You",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF1E293B),
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+            )
+
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                mockBars.forEach { bar ->
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(96.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFFE2E8F0))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .align(Alignment.TopStart)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(12.dp))
+                                        Spacer(modifier = Modifier.width(2.dp))
+                                        Text("${bar.rating}", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(bar.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1E293B))
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    Text(bar.distance, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7C3AED),
+                                        modifier = Modifier
+                                            .background(Color(0xFFEDE9FE), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    bar.tags.forEach { tag ->
+                                        Text(tag, fontSize = 10.sp, color = Color(0xFF64748B),
+                                            modifier = Modifier
+                                                .background(Color(0xFFF1F5F9), RoundedCornerShape(8.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (bar.status in listOf("Busy", "Very Busy")) Color(0xFF10B981) else Color(0xFFF59E0B))
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(bar.status, fontSize = 10.sp, color = Color(0xFF64748B))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Helper data classes
+data class Bar(val id: Int, val name: String, val imageRes: Int, val rating: Double, val distance: String, val tags: List<String>, val status: String)
+data class Friend(val id: Int, val name: String, val avatarRes: Int)

@@ -1,8 +1,10 @@
 package com.yourapp.database
 
-// Prompt: Connect to an SQLite database in this repository; create the database using the
-// structure of the user database with MVVM already created. This is the Room Database
-// definition (entities, version, TypeConverters) and the single source for UserDao.
+// -------- AI usage (prompts) --------
+// Prompt: "Connect to an SQLite database... using the structure of the user database with MVVM already created."
+//         → Room Database with User entity, UserDao, TypeConverters.
+// Prompt: "in the exact same format as the user table implementation with MVVM please implement the following tables"
+//         → All 20 entities/DAOs added (users, venues, friendships, friend_requests, activity, going, events, tickets, etc.).
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
