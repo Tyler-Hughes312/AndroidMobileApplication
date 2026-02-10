@@ -1,7 +1,8 @@
 package com.yourapp.repository
 
-// Prompt: Connect to an SQLite database in this repository; create the database using the
-// structure of the user database with MVVM already created.
+// -------- AI usage (prompts) --------
+// Prompt: "Connect to an SQLite database... using the structure of the user database with MVVM already created."
+//         → Repository over UserDao for MVVM (getUserById, getAllUsers, addUser, updateUser, deleteUser).
 
 import com.yourapp.dao.UserDao
 import com.yourapp.model.User

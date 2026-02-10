@@ -1,6 +1,7 @@
 // dao/UserDao.kt
-// Prompt: Connect to an SQLite database in this repository; create the database using the
-// structure of the user database with MVVM already created. DAO for the users table (CRUD + get by email).
+// -------- AI usage (prompts) --------
+// Prompt: "Connect to an SQLite database... using the structure of the user database with MVVM already created."
+//         → DAO for users table (getUserById, getAllUsers, getUserByEmail, insert, update, delete).
 
 package com.yourapp.dao
 

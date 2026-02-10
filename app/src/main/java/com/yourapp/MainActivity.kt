@@ -3,23 +3,10 @@ package com.yourapp
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.lifecycleScope
 import com.yourapp.database.NightlifeApplication
 import com.yourapp.model.User
+import com.yourapp.repository.UserRepository
 import com.yourapp.ui.theme.AndroidNightlifeAppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,70 +15,49 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        insertSampleUserIfNeeded()
-
         setContent {
-            AndroidNightlifeAppTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+            AndroidNightlifeAppTheme(dynamicColor = false) {
+                NightLifeHomeScreen(
+                    mockBars = mockBars(),
+                    mockFriends = mockFriends(),
+                    mapImageRes = R.drawable.map_placeholder
+                )
             }
         }
+        insertSampleUserIfNeeded()
     }
+
+    private fun mockBars() = listOf(
+        Bar(1, "The Night Owl", R.drawable.map_placeholder, 4.5, "0.2 mi", listOf("Bar", "Live Music"), "Busy"),
+        Bar(2, "Downtown Lounge", R.drawable.map_placeholder, 4.2, "0.5 mi", listOf("Bar", "Dance"), "Moderate"),
+        Bar(3, "Velvet Room", R.drawable.map_placeholder, 4.8, "0.3 mi", listOf("Bar", "Cocktails"), "Very Busy")
+    )
+
+    private fun mockFriends() = listOf(
+        Friend(1, "Alex", R.drawable.ic_avatar_placeholder),
+        Friend(2, "Sam", R.drawable.ic_avatar_placeholder),
+        Friend(3, "Jordan", R.drawable.ic_avatar_placeholder)
+    )
 
     private fun insertSampleUserIfNeeded() {
         val app = application as? NightlifeApplication ?: return
         lifecycleScope.launch(Dispatchers.IO) {
-            val repo = app.userRepository
-            if (repo.getAllUsers().isEmpty()) {
-                val now = System.currentTimeMillis()
-                repo.addUser(
-                    User(
-                        id = UUID.randomUUID(),
-                        email = "sample@example.com",
-                        passwordHash = "",
-                        displayName = "Sample User",
-                        isPrivate = false,
-                        userType = "standard",
-                        createdAt = now,
-                        updatedAt = now
-                    )
-                )
-            }
+            try {
+                val repo = app.userRepository
+                if (repo.getAllUsers().isEmpty()) {
+                    insertMockUsers(repo)
+                }
+            } catch (_: Exception) { }
         }
     }
 
-    override fun onPause() {
-        super.onPause()
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val repo = (context.applicationContext as? NightlifeApplication)?.userRepository
-    var user by remember { mutableStateOf<User?>(null) }
-
-    LaunchedEffect(repo) {
-        repo?.let {
-            user = it.getUserByEmail("sample@example.com")
-        }
-    }
-
-    Text(
-        text = user?.displayName ?: user?.email ?: "No user",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    AndroidNightlifeAppTheme {
-        Greeting("Android")
+    private suspend fun insertMockUsers(repo: UserRepository) {
+        val now = System.currentTimeMillis()
+        val mockUsers = listOf(
+            User(UUID.randomUUID(), "alex@example.com", "", "Alex", false, "standard", now, now),
+            User(UUID.randomUUID(), "sam@example.com", "", "Sam", false, "standard", now, now),
+            User(UUID.randomUUID(), "jordan@example.com", "", "Jordan", false, "standard", now, now)
+        )
+        mockUsers.forEach { repo.addUser(it) }
     }
 }

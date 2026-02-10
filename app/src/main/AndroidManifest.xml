@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- AI usage: Prompt "the app isnt running when i run the main activity" → android:name="com.yourapp.MainActivity" (was .MainActivity resolving to wrong package). Prompt "Connect to SQLite... MVVM" → android:name="com.yourapp.database.NightlifeApplication" for Application. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 

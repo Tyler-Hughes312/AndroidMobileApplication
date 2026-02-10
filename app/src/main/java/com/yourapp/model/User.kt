@@ -1,7 +1,8 @@
 package com.yourapp.model
 
-// Prompt: Connect to an SQLite database in this repository; create the database using the
-// structure of the user database with MVVM already created. 
+// -------- AI usage (prompts) --------
+// Prompt: "Connect to an SQLite database... using the structure of the user database with MVVM already created."
+//         → User = Room entity for "users" table (id UUID, email, passwordHash, displayName, etc.).
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
