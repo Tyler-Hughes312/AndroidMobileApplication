@@ -1,0 +1,25 @@
+package com.yourapp.dao
+
+import androidx.room.*
+import com.yourapp.model.TicketListing
+
+@Dao
+interface TicketListingDao {
+    @Query("SELECT * FROM ticket_listings WHERE id = :id")
+    suspend fun getById(id: Long): TicketListing?
+
+    @Query("SELECT * FROM ticket_listings")
+    suspend fun getAll(): List<TicketListing>
+
+    @Query("SELECT * FROM ticket_listings WHERE sellerId = :sellerId")
+    suspend fun getBySellerId(sellerId: String): List<TicketListing>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(ticketListing: TicketListing)
+
+    @Update
+    suspend fun update(ticketListing: TicketListing)
+
+    @Delete
+    suspend fun delete(ticketListing: TicketListing)
+}
