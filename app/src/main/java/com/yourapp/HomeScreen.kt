@@ -6,6 +6,12 @@ package com.yourapp
 // Prompt: "no instead of the xml make the homescreen kotlin the home page" → Home screen is this Compose screen (not activity_home.xml).
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Star
@@ -33,7 +38,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,29 +57,71 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NightLifeHomeScreen(
-    mockBars: List<Bar>,
-    mockFriends: List<Friend>,
-    mapImageRes: Int
-) {
+fun NightLifeHomeScreen(mockBars: List<Bar>, mockFriends: List<Friend>, mapImageRes: Int, currentPage: Int = 0, onNavigateToHome: () -> Unit = {}, onNavigateToChats: () -> Unit = {}, onNavigateToMap: () -> Unit = {}, onNavigateToStore: () -> Unit = {}, onNavigateToProfile: () -> Unit = {}) {
+    var selectedTab by remember { mutableStateOf(0) }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
                 actions = {
-                    IconButton(onClick = { /* TODO: Bell click */ }) {
-                        Icon(imageVector = Icons.Filled.Notifications, contentDescription = "Notifications")
-                    }
-                    IconButton(onClick = { /* TODO: Menu click */ }) {
-                        Icon(imageVector = Icons.Filled.Menu, contentDescription = "Menu")
+                    IconButton(onClick = { }) {
+                        Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
                     }
                 }
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { /* TODO: Map pin */ }, containerColor = Color(0xFF6366F1)) {
-                Icon(Icons.Filled.Place, contentDescription = "Map Pin", tint = Color.White)
+
+        bottomBar = {
+            BottomAppBar(
+                containerColor = Color.White
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+
+                    IconButton(onClick = onNavigateToHome) {
+                        Icon(
+                            Icons.Filled.Home,
+                            contentDescription = "Home",
+                            tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray
+                        )
+                    }
+
+                    IconButton(onClick = onNavigateToChats) {
+                        Icon(
+                            Icons.Filled.Email,
+                            contentDescription = "Chats",
+                            tint = if (currentPage == 1) Color(0xFF7C3AED) else Color.Gray
+                        )
+                    }
+
+                    IconButton(onClick = onNavigateToMap) {
+                        Icon(
+                            imageVector = Icons.Filled.Place,
+                            contentDescription = "Map",
+                            tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Blue
+                        )
+                    }
+
+                    IconButton(onClick = onNavigateToStore) {
+                        Icon(
+                            Icons.Filled.ShoppingCart,
+                            contentDescription = "Store",
+                            tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray
+                        )
+                    }
+
+                    IconButton(onClick = onNavigateToProfile) {
+                        Icon(
+                            Icons.Filled.Person,
+                            contentDescription = "Profile",
+                            tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray
+                        )
+                    }
+                }
             }
         }
     ) { paddingValues ->
@@ -90,6 +138,7 @@ fun NightLifeHomeScreen(
 
             // Friends/Social Card
             Card(
+                onClick = onNavigateToChats,
                 shape = RoundedCornerShape(32.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF6366F1)),
                 modifier = Modifier
@@ -128,6 +177,7 @@ fun NightLifeHomeScreen(
 
             // Explore Map Card
             Card(
+                onClick = onNavigateToMap,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
