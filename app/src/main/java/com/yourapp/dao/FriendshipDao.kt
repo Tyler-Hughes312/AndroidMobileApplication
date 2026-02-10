@@ -22,4 +22,7 @@ interface FriendshipDao {
 
     @Delete
     suspend fun delete(friendship: Friendship)
+
+    @Query("DELETE FROM friendships")
+    suspend fun deleteAll()
 }
