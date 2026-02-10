@@ -10,4 +10,5 @@ class FriendshipRepository(private val friendshipDao: FriendshipDao) {
     suspend fun add(friendship: Friendship) { friendshipDao.insert(friendship) }
     suspend fun update(friendship: Friendship) { friendshipDao.update(friendship) }
     suspend fun delete(friendship: Friendship) { friendshipDao.delete(friendship) }
+    suspend fun deleteAll() { friendshipDao.deleteAll() }
 }
