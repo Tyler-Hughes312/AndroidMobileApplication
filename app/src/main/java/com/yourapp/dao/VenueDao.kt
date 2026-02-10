@@ -19,4 +19,7 @@ interface VenueDao {
 
     @Delete
     suspend fun delete(venue: Venue)
+
+    @Query("DELETE FROM venues")
+    suspend fun deleteAll()
 }

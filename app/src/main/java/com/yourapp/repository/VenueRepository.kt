@@ -9,4 +9,5 @@ class VenueRepository(private val venueDao: VenueDao) {
     suspend fun add(venue: Venue) { venueDao.insert(venue) }
     suspend fun update(venue: Venue) { venueDao.update(venue) }
     suspend fun delete(venue: Venue) { venueDao.delete(venue) }
+    suspend fun deleteAll() { venueDao.deleteAll() }
 }
