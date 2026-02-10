@@ -1,3 +1,9 @@
+// -------- AI usage (prompts) --------
+// Prompt: "make sure this is runable" / "fix dependencies" → compileSdk/targetSdk, dependency aliases (compose.ui, room, etc.).
+// Prompt: "Connect to SQLite database... MVVM" → Room runtime, ktx, compiler; KSP plugin.
+// Prompt: "implement the following tables" → RecyclerView, ConstraintLayout, AppCompat, Material (for XML/Compose).
+// Prompt: "i deleted the example folder... configure in yourapp" → namespace = "com.yourapp", applicationId = "com.yourapp".
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -47,6 +53,13 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.play.services.maps)
+    implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.material)
+    implementation(libs.androidx.cardview)
+    implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.compose.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.fragment.ktx)
