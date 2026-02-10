@@ -62,21 +62,45 @@ class MainActivity : ComponentActivity() {
                         currentPage = currentPage,
                         onNavigateToHome = { },
                         onNavigateToChats = { currentPage = 1 },
-                        onNavigateToMap = { currentPage = 2 }
+                        onNavigateToMap = { currentPage = 2 },
+                        onNavigateToStore = { currentPage = 3},
+                        onNavigateToProfile = { currentPage = 4}
                     )
                     1 -> NightLifeChatScreen(
                         mockFriends = friends,
                         currentPage = currentPage,
                         onNavigateToHome = { currentPage = 0 },
                         onNavigateToChats = { },
-                        onNavigateToMap = { currentPage = 2 }
+                        onNavigateToMap = { currentPage = 2 },
+                        onNavigateToStore = { currentPage = 3},
+                        onNavigateToProfile = { currentPage = 4}
                     )
                     2 -> NightLifeMapScreen(
                         mockFriends = friends,
                         currentPage = currentPage,
                         onNavigateToHome = { currentPage = 0 },
                         onNavigateToChats = { currentPage = 1 },
-                        onNavigateToMap = { }
+                        onNavigateToMap = { },
+                        onNavigateToStore = { currentPage = 3},
+                        onNavigateToProfile = { currentPage = 4}
+                    )
+                    3 -> NightLifeStoreScreen(
+                        mockFriends = friends,
+                        currentPage = currentPage,
+                        onNavigateToHome = { currentPage = 0 },
+                        onNavigateToChats = { currentPage = 1 },
+                        onNavigateToMap = { currentPage = 2 },
+                        onNavigateToStore = { },
+                        onNavigateToProfile = { currentPage = 4 }
+                    )
+                    4 -> NightLifeProfileScreen(
+                        mockFriends = friends,
+                        currentPage = currentPage,
+                        onNavigateToHome = { currentPage = 0 },
+                        onNavigateToChats = { currentPage = 1 },
+                        onNavigateToMap = { currentPage = 2 },
+                        onNavigateToStore = { currentPage = 3 },
+                        onNavigateToProfile = { }
                     )
                 }
                 }

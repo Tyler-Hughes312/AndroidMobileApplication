@@ -48,7 +48,9 @@ fun NightLifeMapScreen(
     currentPage: Int = 2,
     onNavigateToHome: () -> Unit = {},
     onNavigateToChats: () -> Unit = {},
-    onNavigateToMap: () -> Unit = {}
+    onNavigateToMap: () -> Unit = {},
+    onNavigateToStore: () -> Unit = {},
+    onNavigateToProfile: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf(1) }
     Scaffold(
@@ -98,7 +100,7 @@ fun NightLifeMapScreen(
                         )
                     }
 
-                    IconButton(onClick = {selectedTab = 3}) {
+                    IconButton(onClick = onNavigateToStore) {
                         Icon(
                             Icons.Filled.ShoppingCart,
                             contentDescription = "Store",
@@ -106,11 +108,11 @@ fun NightLifeMapScreen(
                         )
                     }
 
-                    IconButton(onClick = { selectedTab = 4 }) {
+                    IconButton(onClick = onNavigateToProfile) {
                         Icon(
                             Icons.Filled.Person,
-                            contentDescription = "Friends",
-                            tint = if (selectedTab == 4) Color(0xFF7C3AED) else Color.Gray
+                            contentDescription = "Profile",
+                            tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray
                         )
                     }
                 }
@@ -126,6 +128,13 @@ fun NightLifeMapScreen(
                 .verticalScroll(rememberScrollState())
                 .background(Color(0xFFF1F5F9))
         ) {
+            Text(
+                "This is the Map Screen",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF1E293B),
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+            )
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
