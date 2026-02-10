@@ -57,15 +57,7 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NightLifeHomeScreen(
-    mockBars: List<Bar>,
-    mockFriends: List<Friend>,
-    mapImageRes: Int,
-    currentPage: Int = 0,
-    onNavigateToHome: () -> Unit = {},
-    onNavigateToChats: () -> Unit = {},
-    onNavigateToMap: () -> Unit
-) {
+fun NightLifeHomeScreen(mockBars: List<Bar>, mockFriends: List<Friend>, mapImageRes: Int, currentPage: Int = 0, onNavigateToHome: () -> Unit = {}, onNavigateToChats: () -> Unit = {}, onNavigateToMap: () -> Unit = {}, onNavigateToStore: () -> Unit = {}, onNavigateToProfile: () -> Unit = {}) {
     var selectedTab by remember { mutableStateOf(0) }
     Scaffold(
         topBar = {
@@ -98,11 +90,11 @@ fun NightLifeHomeScreen(
                         )
                     }
 
-                    IconButton(onClick = onNavigateToChats ) {
+                    IconButton(onClick = onNavigateToChats) {
                         Icon(
                             Icons.Filled.Email,
                             contentDescription = "Chats",
-                            tint = if (selectedTab == 1) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 1) Color(0xFF7C3AED) else Color.Gray
                         )
                     }
 
@@ -114,7 +106,7 @@ fun NightLifeHomeScreen(
                         )
                     }
 
-                    IconButton(onClick = {selectedTab = 3}) {
+                    IconButton(onClick = onNavigateToStore) {
                         Icon(
                             Icons.Filled.ShoppingCart,
                             contentDescription = "Store",
@@ -122,11 +114,11 @@ fun NightLifeHomeScreen(
                         )
                     }
 
-                    IconButton(onClick = { selectedTab = 4 }) {
+                    IconButton(onClick = onNavigateToProfile) {
                         Icon(
                             Icons.Filled.Person,
-                            contentDescription = "Friends",
-                            tint = if (selectedTab == 4) Color(0xFF7C3AED) else Color.Gray
+                            contentDescription = "Profile",
+                            tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray
                         )
                     }
                 }

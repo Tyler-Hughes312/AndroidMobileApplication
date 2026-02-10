@@ -48,7 +48,9 @@ fun NightLifeChatScreen(
     currentPage: Int = 1,
     onNavigateToHome: () -> Unit = {},
     onNavigateToChats: () -> Unit = {},
-    onNavigateToMap: () -> Unit = {}
+    onNavigateToMap: () -> Unit = {},
+    onNavigateToStore: () -> Unit = {},
+    onNavigateToProfile: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf(1) }
     Scaffold(
@@ -98,7 +100,7 @@ fun NightLifeChatScreen(
                         )
                     }
 
-                    IconButton(onClick = {selectedTab = 3}) {
+                    IconButton(onClick = onNavigateToStore) {
                         Icon(
                             Icons.Filled.ShoppingCart,
                             contentDescription = "Store",
@@ -106,11 +108,11 @@ fun NightLifeChatScreen(
                         )
                     }
 
-                    IconButton(onClick = { selectedTab = 4 }) {
+                    IconButton(onClick = onNavigateToProfile) {
                         Icon(
                             Icons.Filled.Person,
-                            contentDescription = "Friends",
-                            tint = if (selectedTab == 4) Color(0xFF7C3AED) else Color.Gray
+                            contentDescription = "Profile",
+                            tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray
                         )
                     }
                 }
@@ -127,7 +129,7 @@ fun NightLifeChatScreen(
                 .background(Color(0xFFF1F5F9))
         ) {
             Text(
-                "Top Spots Near You",
+                "This is the Chats Screen",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF1E293B),
