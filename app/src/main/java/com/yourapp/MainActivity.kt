@@ -1,5 +1,11 @@
 package com.yourapp
 
+// -------- AI usage (prompts) --------
+// Prompt: "backend and MVVM for the chats is built out" → Chat flow: selectedChatThreadId state, ChatsScreen vs ChatDetailScreen,
+//         currentUserId from AppData, onOpenChat/onStartNewChat; clearAndInsertSampleData clears chat threads then inserts one thread + participants + sample messages.
+// Prompt: "fix the navigation for on the home screen where it says where your friends are going it should navigate to another screen that is a friends feed screen. Do not implement yet just fix navigation"
+//         → showFriendsFeed state; when on home, Social card navigates to FriendsFeedScreen; onBack returns to home.
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +19,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import com.yourapp.database.NightlifeApplication
 import kotlinx.coroutines.withContext
+import com.yourapp.model.ChatMessage
+import com.yourapp.model.ChatParticipant
+import com.yourapp.model.ChatThread
 import com.yourapp.model.Friendship
 import com.yourapp.model.User
 import com.yourapp.model.Venue
@@ -52,29 +61,53 @@ class MainActivity : ComponentActivity() {
                     }
                     val bars = barsFromDb
                     val friends = friendsFromDb
+                    val currentUserId = appData.currentUser?.id?.toString()
 
                     var currentPage by remember { mutableStateOf(0) }
+                    var selectedChatThreadId by remember { mutableStateOf<Long?>(null) }
+                    var showFriendsFeed by remember { mutableStateOf(false) }
+
                     when (currentPage) {
-                    0 -> NightLifeHomeScreen(
-                        mockBars = bars,
-                        mockFriends = friends,
-                        mapImageRes = R.drawable.map_placeholder,
-                        currentPage = currentPage,
-                        onNavigateToHome = { },
-                        onNavigateToChats = { currentPage = 1 },
-                        onNavigateToMap = { currentPage = 2 },
-                        onNavigateToStore = { currentPage = 3},
-                        onNavigateToProfile = { currentPage = 4}
-                    )
-                    1 -> NightLifeChatScreen(
-                        mockFriends = friends,
-                        currentPage = currentPage,
-                        onNavigateToHome = { currentPage = 0 },
-                        onNavigateToChats = { },
-                        onNavigateToMap = { currentPage = 2 },
-                        onNavigateToStore = { currentPage = 3},
-                        onNavigateToProfile = { currentPage = 4}
-                    )
+                    0 -> {
+                        if (showFriendsFeed) {
+                            NightLifeFriendsFeedScreen(onBack = { showFriendsFeed = false })
+                        } else {
+                            NightLifeHomeScreen(
+                                mockBars = bars,
+                                mockFriends = friends,
+                                mapImageRes = R.drawable.map_placeholder,
+                                currentPage = currentPage,
+                                onNavigateToHome = { },
+                                onNavigateToChats = { currentPage = 1; showFriendsFeed = false },
+                                onNavigateToFriendsFeed = { showFriendsFeed = true },
+                                onNavigateToMap = { currentPage = 2; showFriendsFeed = false },
+                                onNavigateToStore = { currentPage = 3; showFriendsFeed = false },
+                                onNavigateToProfile = { currentPage = 4; showFriendsFeed = false }
+                            )
+                        }
+                    }
+                    1 -> {
+                        if (selectedChatThreadId == null) {
+                            NightLifeChatScreen(
+                                currentUserId = currentUserId,
+                                mockFriends = friends,
+                                currentPage = currentPage,
+                                onOpenChat = { selectedChatThreadId = it },
+                                onStartNewChat = { /* optional: show friend picker */ },
+                                onNavigateToHome = { currentPage = 0; selectedChatThreadId = null },
+                                onNavigateToChats = { },
+                                onNavigateToMap = { currentPage = 2; selectedChatThreadId = null },
+                                onNavigateToStore = { currentPage = 3; selectedChatThreadId = null },
+                                onNavigateToProfile = { currentPage = 4; selectedChatThreadId = null }
+                            )
+                        } else {
+                            NightLifeChatDetailScreen(
+                                threadId = selectedChatThreadId!!,
+                                currentUserId = currentUserId ?: "",
+                                onBack = { selectedChatThreadId = null }
+                            )
+                        }
+                    }
                     2 -> NightLifeMapScreen(
                         mockFriends = friends,
                         currentPage = currentPage,
@@ -148,6 +181,7 @@ class MainActivity : ComponentActivity() {
     private suspend fun clearAndInsertSampleData() {
         val app = application as? NightlifeApplication ?: return
         try {
+            app.chatThreadRepository.getAll().forEach { app.chatThreadRepository.delete(it) }
             app.friendshipRepository.deleteAll()
             app.venueRepository.deleteAll()
             app.userRepository.deleteAll()
@@ -196,6 +230,44 @@ class MainActivity : ComponentActivity() {
                     userId = sampleUserId.toString(),
                     friendId = friendUserId.toString(),
                     createdAt = now
+                )
+            )
+            val thread = ChatThread(createdAt = now, updatedAt = now)
+            val threadId = app.chatThreadRepository.add(thread)
+            app.chatParticipantRepository.add(
+                ChatParticipant(threadId = threadId, userId = sampleUserId.toString(), joinedAt = now)
+            )
+            app.chatParticipantRepository.add(
+                ChatParticipant(threadId = threadId, userId = friendUserId.toString(), joinedAt = now)
+            )
+            app.chatMessageRepository.add(
+                ChatMessage(
+                    threadId = threadId,
+                    senderId = sampleUserId.toString(),
+                    recipientId = friendUserId.toString(),
+                    text = "Hey, want to go out tonight?",
+                    createdAt = now,
+                    readAt = null
+                )
+            )
+            app.chatMessageRepository.add(
+                ChatMessage(
+                    threadId = threadId,
+                    senderId = friendUserId.toString(),
+                    recipientId = sampleUserId.toString(),
+                    text = "Sure! Where to?",
+                    createdAt = now + 1,
+                    readAt = null
+                )
+            )
+            app.chatMessageRepository.add(
+                ChatMessage(
+                    threadId = threadId,
+                    senderId = sampleUserId.toString(),
+                    recipientId = friendUserId.toString(),
+                    text = "The Night Owl?",
+                    createdAt = now + 2,
+                    readAt = null
                 )
             )
         } catch (_: Exception) { }
