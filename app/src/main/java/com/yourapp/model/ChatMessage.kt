@@ -17,6 +17,7 @@ data class ChatMessage(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val threadId: Long,
     val senderId: String,
+    val recipientId: String,
     val text: String,
     val createdAt: Long,
     val readAt: Long? = null

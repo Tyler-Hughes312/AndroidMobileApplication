@@ -4,6 +4,8 @@ package com.yourapp
 // Prompt: "there is an existing homeScreen kt and mainActivity should use it instead of the xml in layout"
 //         → Added imports, Material3 APIs (TopAppBar, Card, Scaffold, FAB), and fixed icons so MainActivity can use NightLifeHomeScreen.
 // Prompt: "no instead of the xml make the homescreen kotlin the home page" → Home screen is this Compose screen (not activity_home.xml).
+// Prompt: "fix the navigation for on the home screen where it says where your friends are going it should navigate to another screen that is a friends feed screen. Do not implement yet just fix navigation"
+//         → Social card onClick = onNavigateToFriendsFeed; added onNavigateToFriendsFeed parameter.
 
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Home
@@ -57,7 +59,18 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NightLifeHomeScreen(mockBars: List<Bar>, mockFriends: List<Friend>, mapImageRes: Int, currentPage: Int = 0, onNavigateToHome: () -> Unit = {}, onNavigateToChats: () -> Unit = {}, onNavigateToMap: () -> Unit = {}, onNavigateToStore: () -> Unit = {}, onNavigateToProfile: () -> Unit = {}) {
+fun NightLifeHomeScreen(
+    mockBars: List<Bar>,
+    mockFriends: List<Friend>,
+    mapImageRes: Int,
+    currentPage: Int = 0,
+    onNavigateToHome: () -> Unit = {},
+    onNavigateToChats: () -> Unit = {},
+    onNavigateToFriendsFeed: () -> Unit = {},
+    onNavigateToMap: () -> Unit = {},
+    onNavigateToStore: () -> Unit = {},
+    onNavigateToProfile: () -> Unit = {}
+) {
     var selectedTab by remember { mutableStateOf(0) }
     Scaffold(
         topBar = {
@@ -136,9 +149,9 @@ fun NightLifeHomeScreen(mockBars: List<Bar>, mockFriends: List<Friend>, mapImage
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Friends/Social Card
+            // Friends/Social Card — navigates to friends feed (where your friends are going)
             Card(
-                onClick = onNavigateToChats,
+                onClick = onNavigateToFriendsFeed,
                 shape = RoundedCornerShape(32.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF6366F1)),
                 modifier = Modifier
@@ -147,7 +160,7 @@ fun NightLifeHomeScreen(mockBars: List<Bar>, mockFriends: List<Friend>, mapImage
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Social", color = Color(0xFFE0E7FF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text("See your friends", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Where your friends are going", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Row(modifier = Modifier.padding(top = 8.dp)) {
                         mockFriends.take(3).forEach { friend ->
                             Box(
