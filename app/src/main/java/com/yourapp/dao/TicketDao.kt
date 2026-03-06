@@ -22,4 +22,7 @@ interface TicketDao {
 
     @Delete
     suspend fun delete(ticket: Ticket)
+
+    @Query("DELETE FROM tickets")
+    suspend fun deleteAll()
 }
