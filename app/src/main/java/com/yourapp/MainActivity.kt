@@ -5,6 +5,11 @@ package com.yourapp
 //         currentUserId from AppData, onOpenChat/onStartNewChat; clearAndInsertSampleData clears chat threads then inserts one thread + participants + sample messages.
 // Prompt: "fix the navigation for on the home screen where it says where your friends are going it should navigate to another screen that is a friends feed screen. Do not implement yet just fix navigation"
 //         → showFriendsFeed state; when on home, Social card navigates to FriendsFeedScreen; onBack returns to home.
+// Prompt (Agent 6, PROFILE_PAGE_BACKEND_PLAN.md):
+//   1) Profile tab (page 4) should show the new profile screen using ProfileViewModel, pass profileUserId and onNavigate callbacks,
+//      and support sub-screens (followers/following/post detail) with back clearing sub-screen state.
+//   2) In sample data seeding, insert at least one ProfilePost and one or two Photos linked by profilePostId.
+//   3) Add a short MainActivity comment describing profile navigation + sample profile posts for this backend plan.
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,6 +28,8 @@ import com.yourapp.model.ChatMessage
 import com.yourapp.model.ChatParticipant
 import com.yourapp.model.ChatThread
 import com.yourapp.model.Friendship
+import com.yourapp.model.Photo
+import com.yourapp.model.ProfilePost
 import com.yourapp.model.User
 import com.yourapp.model.Venue
 import com.yourapp.repository.UserRepository
@@ -32,6 +39,14 @@ import kotlinx.coroutines.runBlocking
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+    // Profile backend plan: profile tab can route to followers/following/post detail sub-screens.
+    private sealed interface ProfileSubScreen {
+        data object None : ProfileSubScreen
+        data object Followers : ProfileSubScreen
+        data object Following : ProfileSubScreen
+        data class PostDetail(val postId: Long) : ProfileSubScreen
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         runBlocking(Dispatchers.IO) {
@@ -66,6 +81,8 @@ class MainActivity : ComponentActivity() {
                     var currentPage by remember { mutableStateOf(0) }
                     var selectedChatThreadId by remember { mutableStateOf<Long?>(null) }
                     var showFriendsFeed by remember { mutableStateOf(false) }
+                    var selectedProfileSubScreen by remember { mutableStateOf<ProfileSubScreen>(ProfileSubScreen.None) }
+                    var selectedProfileUserId by remember(currentUserId) { mutableStateOf(currentUserId) }
 
                     when (currentPage) {
                     0 -> {
@@ -78,11 +95,16 @@ class MainActivity : ComponentActivity() {
                                 mapImageRes = R.drawable.map_placeholder,
                                 currentPage = currentPage,
                                 onNavigateToHome = { },
-                                onNavigateToChats = { currentPage = 1; showFriendsFeed = false },
+                                onNavigateToChats = { currentPage = 1; showFriendsFeed = false; selectedProfileSubScreen = ProfileSubScreen.None },
                                 onNavigateToFriendsFeed = { showFriendsFeed = true },
-                                onNavigateToMap = { currentPage = 2; showFriendsFeed = false },
-                                onNavigateToStore = { currentPage = 3; showFriendsFeed = false },
-                                onNavigateToProfile = { currentPage = 4; showFriendsFeed = false }
+                                onNavigateToMap = { currentPage = 2; showFriendsFeed = false; selectedProfileSubScreen = ProfileSubScreen.None },
+                                onNavigateToStore = { currentPage = 3; showFriendsFeed = false; selectedProfileSubScreen = ProfileSubScreen.None },
+                                onNavigateToProfile = {
+                                    currentPage = 4
+                                    showFriendsFeed = false
+                                    selectedProfileSubScreen = ProfileSubScreen.None
+                                    selectedProfileUserId = currentUserId
+                                }
                             )
                         }
                     }
@@ -91,14 +113,26 @@ class MainActivity : ComponentActivity() {
                             NightLifeChatScreen(
                                 currentUserId = currentUserId,
                                 mockFriends = friends,
+                                friendsForNewChat = appData.friends,
                                 currentPage = currentPage,
                                 onOpenChat = { selectedChatThreadId = it },
-                                onStartNewChat = { /* optional: show friend picker */ },
+                                onOpenUserProfile = { userId ->
+                                    currentPage = 4
+                                    selectedChatThreadId = null
+                                    selectedProfileSubScreen = ProfileSubScreen.None
+                                    selectedProfileUserId = userId
+                                },
+                                onStartNewChat = { },
                                 onNavigateToHome = { currentPage = 0; selectedChatThreadId = null },
                                 onNavigateToChats = { },
                                 onNavigateToMap = { currentPage = 2; selectedChatThreadId = null },
                                 onNavigateToStore = { currentPage = 3; selectedChatThreadId = null },
-                                onNavigateToProfile = { currentPage = 4; selectedChatThreadId = null }
+                                onNavigateToProfile = {
+                                    currentPage = 4
+                                    selectedChatThreadId = null
+                                    selectedProfileSubScreen = ProfileSubScreen.None
+                                    selectedProfileUserId = currentUserId
+                                }
                             )
                         } else {
                             NightLifeChatDetailScreen(
@@ -115,7 +149,11 @@ class MainActivity : ComponentActivity() {
                         onNavigateToChats = { currentPage = 1 },
                         onNavigateToMap = { },
                         onNavigateToStore = { currentPage = 3},
-                        onNavigateToProfile = { currentPage = 4}
+                        onNavigateToProfile = {
+                            currentPage = 4
+                            selectedProfileSubScreen = ProfileSubScreen.None
+                            selectedProfileUserId = currentUserId
+                        }
                     )
                     3 -> NightLifeStoreScreen(
                         mockFriends = friends,
@@ -124,17 +162,131 @@ class MainActivity : ComponentActivity() {
                         onNavigateToChats = { currentPage = 1 },
                         onNavigateToMap = { currentPage = 2 },
                         onNavigateToStore = { },
-                        onNavigateToProfile = { currentPage = 4 }
+                        onNavigateToProfile = {
+                            currentPage = 4
+                            selectedProfileSubScreen = ProfileSubScreen.None
+                            selectedProfileUserId = currentUserId
+                        }
                     )
-                    4 -> NightLifeProfileScreen(
-                        mockFriends = friends,
-                        currentPage = currentPage,
-                        onNavigateToHome = { currentPage = 0 },
-                        onNavigateToChats = { currentPage = 1 },
-                        onNavigateToMap = { currentPage = 2 },
-                        onNavigateToStore = { currentPage = 3 },
-                        onNavigateToProfile = { }
-                    )
+                    4 -> when (val subScreen = selectedProfileSubScreen) {
+                        ProfileSubScreen.None -> NightLifeProfileScreen(
+                            mockFriends = friends,
+                            profileUserId = selectedProfileUserId,
+                            currentUserId = currentUserId,
+                            currentPage = currentPage,
+                            onOpenFollowers = { selectedProfileSubScreen = ProfileSubScreen.Followers },
+                            onOpenFollowing = { selectedProfileSubScreen = ProfileSubScreen.Following },
+                            onOpenPostDetail = { postId -> selectedProfileSubScreen = ProfileSubScreen.PostDetail(postId) },
+                            onNavigateToHome = {
+                                currentPage = 0
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToChats = {
+                                currentPage = 1
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToMap = {
+                                currentPage = 2
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToStore = {
+                                currentPage = 3
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToProfile = { selectedProfileSubScreen = ProfileSubScreen.None }
+                        )
+                        ProfileSubScreen.Followers -> NightLifeProfileFollowersScreen(
+                            profileUserId = selectedProfileUserId,
+                            currentPage = currentPage,
+                            onBack = { selectedProfileSubScreen = ProfileSubScreen.None },
+                            onOpenUserProfile = { userId ->
+                                selectedProfileUserId = userId
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                            },
+                            onNavigateToHome = {
+                                currentPage = 0
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToChats = {
+                                currentPage = 1
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToMap = {
+                                currentPage = 2
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToStore = {
+                                currentPage = 3
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToProfile = { selectedProfileSubScreen = ProfileSubScreen.None }
+                        )
+                        ProfileSubScreen.Following -> NightLifeProfileFollowingScreen(
+                            profileUserId = selectedProfileUserId,
+                            currentPage = currentPage,
+                            onBack = { selectedProfileSubScreen = ProfileSubScreen.None },
+                            onOpenUserProfile = { userId ->
+                                selectedProfileUserId = userId
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                            },
+                            onNavigateToHome = {
+                                currentPage = 0
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToChats = {
+                                currentPage = 1
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToMap = {
+                                currentPage = 2
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToStore = {
+                                currentPage = 3
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToProfile = { selectedProfileSubScreen = ProfileSubScreen.None }
+                        )
+                        is ProfileSubScreen.PostDetail -> NightLifeProfilePostDetailScreen(
+                            profileUserId = selectedProfileUserId,
+                            postId = subScreen.postId,
+                            currentPage = currentPage,
+                            onBack = { selectedProfileSubScreen = ProfileSubScreen.None },
+                            onNavigateToHome = {
+                                currentPage = 0
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToChats = {
+                                currentPage = 1
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToMap = {
+                                currentPage = 2
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToStore = {
+                                currentPage = 3
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedProfileUserId = currentUserId
+                            },
+                            onNavigateToProfile = { selectedProfileSubScreen = ProfileSubScreen.None }
+                        )
+                    }
                 }
                 }
             }
@@ -232,6 +384,37 @@ class MainActivity : ComponentActivity() {
                     createdAt = now
                 )
             )
+            app.profilePostRepository.add(
+                ProfilePost(
+                    userId = sampleUserId.toString(),
+                    caption = "First sample profile post",
+                    createdAt = now
+                )
+            )
+            val sampleProfilePostId = app.profilePostRepository
+                .getByUserId(sampleUserId.toString())
+                .firstOrNull()
+                ?.id
+            if (sampleProfilePostId != null) {
+                app.photoRepository.add(
+                    Photo(
+                        userId = sampleUserId.toString(),
+                        url = "https://example.com/photos/sample-post-1.jpg",
+                        thumbnailUrl = "https://example.com/photos/sample-post-1-thumb.jpg",
+                        profilePostId = sampleProfilePostId,
+                        createdAt = now
+                    )
+                )
+                app.photoRepository.add(
+                    Photo(
+                        userId = sampleUserId.toString(),
+                        url = "https://example.com/photos/sample-post-2.jpg",
+                        thumbnailUrl = "https://example.com/photos/sample-post-2-thumb.jpg",
+                        profilePostId = sampleProfilePostId,
+                        createdAt = now + 1
+                    )
+                )
+            }
             val thread = ChatThread(createdAt = now, updatedAt = now)
             val threadId = app.chatThreadRepository.add(thread)
             app.chatParticipantRepository.add(

@@ -5,6 +5,8 @@ package com.yourapp
 //         → Added imports, Material3 APIs (TopAppBar, Card, Scaffold, FAB), and fixed icons so MainActivity can use NightLifeHomeScreen.
 // Prompt: "no instead of the xml make the homescreen kotlin the home page" → Home screen is this Compose screen (not activity_home.xml).
 // Prompt: "backend and MVVM for the chats is built out" → Wired ChatViewModel, loadThreads, thread list, onOpenChat, FAB onStartNewChat.
+// Prompt: "+ button on chat page should allow search friends to make new chat; allow group chats; search bar to search chats; connect to existing MVVM"
+//         → Search bar filters threads; FAB opens New Chat sheet with friend search and multi-select; 1:1 or group via createThread/createGroupThread; lastCreatedThreadId opens new chat.
 
 import android.app.Application
 import androidx.compose.foundation.background
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,20 +29,26 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,18 +59,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourapp.model.User
 import com.yourapp.viewmodel.ChatThreadWithOther
 import com.yourapp.viewmodel.ChatViewModel
-import androidx.compose.ui.graphics.Color
 import com.yourapp.viewmodel.ChatViewModelFactory
+import androidx.compose.ui.graphics.Color
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NightLifeChatScreen(
     currentUserId: String?,
     mockFriends: List<Friend>,
+    friendsForNewChat: List<User>,
     currentPage: Int = 1,
     onOpenChat: (Long) -> Unit = {},
+    onOpenUserProfile: (String) -> Unit = {},
     onStartNewChat: () -> Unit = {},
     onNavigateToHome: () -> Unit = {},
     onNavigateToChats: () -> Unit = {},
@@ -72,9 +84,37 @@ fun NightLifeChatScreen(
     val app = LocalContext.current.applicationContext as Application
     val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
     val threads by viewModel.threads.collectAsState(initial = emptyList())
+    val lastCreatedThreadId by viewModel.lastCreatedThreadId.collectAsState(initial = null)
+
+    var chatSearchQuery by remember { mutableStateOf("") }
+    var showNewChatSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentUserId) {
         if (!currentUserId.isNullOrBlank()) viewModel.loadThreads(currentUserId)
+    }
+
+    LaunchedEffect(lastCreatedThreadId) {
+        lastCreatedThreadId?.let { id ->
+            onOpenChat(id)
+            viewModel.clearLastCreatedThreadId()
+            showNewChatSheet = false
+        }
+    }
+
+    val filteredThreads = remember(threads, chatSearchQuery) {
+        val q = chatSearchQuery.trim().lowercase()
+        if (q.isEmpty()) threads
+        else threads.filter { item ->
+            when {
+                item.otherParticipants.size == 1 -> {
+                    val name = item.otherParticipants[0].displayName ?: item.otherParticipants[0].email
+                    name.lowercase().contains(q)
+                }
+                else -> "group".contains(q) || item.otherParticipants.any { u ->
+                    (u.displayName ?: u.email).lowercase().contains(q)
+                }
+            }
+        }
     }
 
     var selectedTab by remember { mutableStateOf(1) }
@@ -92,7 +132,7 @@ fun NightLifeChatScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = onStartNewChat,
+                onClick = { showNewChatSheet = true },
                 containerColor = Color(0xFF7C3AED),
                 contentColor = Color.White
             ) {
@@ -138,9 +178,22 @@ fun NightLifeChatScreen(
                 color = Color(0xFF1E293B),
                 modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
             )
-            if (threads.isEmpty()) {
+            OutlinedTextField(
+                value = chatSearchQuery,
+                onValueChange = { chatSearchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                placeholder = { Text("Search chats") },
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color.Gray)
+                },
+                singleLine = true
+            )
+            if (filteredThreads.isEmpty()) {
                 Text(
-                    "No chats yet. Tap + to start a conversation.",
+                    if (threads.isEmpty()) "No chats yet. Tap + to start a conversation."
+                    else "No chats match your search.",
                     fontSize = 14.sp,
                     color = Color.Gray,
                     modifier = Modifier.padding(16.dp)
@@ -150,13 +203,133 @@ fun NightLifeChatScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    items(threads, key = { it.thread.id }) { item ->
+                    items(filteredThreads, key = { it.thread.id }) { item ->
                         ChatThreadRow(
                             item = item,
-                            onClick = { onOpenChat(item.thread.id) }
+                            onClick = { onOpenChat(item.thread.id) },
+                            onOpenUserProfile = onOpenUserProfile
                         )
                     }
                 }
+            }
+        }
+    }
+
+    if (showNewChatSheet) {
+        NewChatSheet(
+            friends = friendsForNewChat,
+            currentUserId = currentUserId,
+            viewModel = viewModel,
+            onDismiss = { showNewChatSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewChatSheet(
+    friends: List<User>,
+    currentUserId: String?,
+    viewModel: ChatViewModel,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var friendSearchQuery by remember { mutableStateOf("") }
+    val selectedFriends = remember { mutableStateSetOf<User>() }
+
+    val filteredFriends = remember(friends, friendSearchQuery) {
+        val q = friendSearchQuery.trim().lowercase()
+        if (q.isEmpty()) friends
+        else friends.filter { u ->
+            (u.displayName ?: u.email).lowercase().contains(q)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                "New chat",
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                color = Color(0xFF1E293B),
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+            OutlinedTextField(
+                value = friendSearchQuery,
+                onValueChange = { friendSearchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search friends") },
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color.Gray)
+                },
+                singleLine = true
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .heightIn(max = 320.dp)
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(filteredFriends.size) { i ->
+                    val user = filteredFriends[i]
+                    val name = user.displayName ?: user.email.substringBefore("@")
+                    val isSelected = user in selectedFriends
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (isSelected) selectedFriends.remove(user)
+                                else selectedFriends.add(user)
+                            }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = name,
+                            modifier = Modifier.weight(1f),
+                            fontSize = 16.sp,
+                            color = Color(0xFF1E293B)
+                        )
+                        Text(
+                            text = if (isSelected) "✓" else "",
+                            fontSize = 14.sp,
+                            color = Color(0xFF7C3AED)
+                        )
+                    }
+                }
+            }
+            val count = selectedFriends.size
+            when {
+                count == 0 -> Text(
+                    "Select one friend for 1:1 or multiple for a group.",
+                    fontSize = 12.sp,
+                    color = Color.Gray,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                count == 1 -> Button(
+                    onClick = {
+                        currentUserId?.let { uid ->
+                            viewModel.createThread(uid, selectedFriends.first().id.toString())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Start 1:1 chat") }
+                else -> Button(
+                    onClick = {
+                        currentUserId?.let { uid ->
+                            viewModel.createGroupThread(uid, selectedFriends.map { it.id.toString() })
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Create group ($count people)") }
             }
         }
     }
@@ -165,9 +338,22 @@ fun NightLifeChatScreen(
 @Composable
 private fun ChatThreadRow(
     item: ChatThreadWithOther,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onOpenUserProfile: (String) -> Unit
 ) {
-    val name = item.otherUser?.displayName ?: item.otherUser?.email?.substringBefore("@") ?: "Unknown"
+    val profileUserId = if (item.otherParticipants.size == 1) {
+        item.otherParticipants[0].id.toString()
+    } else {
+        null
+    }
+    val displayName = when {
+        item.otherParticipants.isEmpty() -> "Unknown"
+        item.otherParticipants.size == 1 -> {
+            val u = item.otherParticipants[0]
+            u.displayName ?: u.email.substringBefore("@")
+        }
+        else -> "Group (${item.otherParticipants.size})"
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -176,7 +362,17 @@ private fun ChatThreadRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = name, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color(0xFF1E293B))
+            Text(
+                text = displayName,
+                fontWeight = FontWeight.Medium,
+                fontSize = 16.sp,
+                color = Color(0xFF1E293B),
+                modifier = if (profileUserId != null) {
+                    Modifier.clickable { onOpenUserProfile(profileUserId) }
+                } else {
+                    Modifier
+                }
+            )
             Text(text = "Tap to open", fontSize = 12.sp, color = Color.Gray)
         }
     }
