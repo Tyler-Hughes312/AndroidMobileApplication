@@ -5,6 +5,7 @@ package com.yourapp.viewmodel
 //         → Full ChatViewModel with ChatThreadRepository, ChatParticipantRepository, ChatMessageRepository, UserRepository;
 //         loadThreads, createThread, selectThread, messages/participants/threads StateFlows, sendMessage, deleteMessage,
 //         deleteThread, addParticipantToThread, removeParticipantFromThread; ChatThreadWithOther; ChatViewModelFactory.
+// Prompt: "+ button new chat; allow group chats" → createGroupThread(creatorId, participantIds); ChatThreadWithOther.otherParticipants for 1:1 and group list display.
 
 import android.app.Application
 import androidx.lifecycle.ViewModel
@@ -26,8 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** UI model: a thread plus the other participant (for list display). */
-data class ChatThreadWithOther(val thread: ChatThread, val otherUser: User?)
+/** UI model: a thread plus the other participant(s) for list display. 1:1 = one user, group = multiple. */
+data class ChatThreadWithOther(val thread: ChatThread, val otherParticipants: List<User>)
 
 class ChatViewModel(
     private val chatThreadRepository: ChatThreadRepository,
@@ -60,10 +61,10 @@ class ChatViewModel(
             val result = withContext(Dispatchers.IO) {
                 chatParticipantRepository.getByUserId(userId).mapNotNull { cp ->
                     val thread = chatThreadRepository.getById(cp.threadId) ?: return@mapNotNull null
-                    val otherParticipant = chatParticipantRepository.getByThreadId(cp.threadId)
-                        .firstOrNull { it.userId != userId }
-                    val otherUser = otherParticipant?.userId?.let { userRepository.getUserById(it) }
-                    ChatThreadWithOther(thread, otherUser)
+                    val otherParticipants = chatParticipantRepository.getByThreadId(cp.threadId)
+                        .filter { it.userId != userId }
+                        .mapNotNull { userRepository.getUserById(it.userId) }
+                    ChatThreadWithOther(thread, otherParticipants)
                 }
             }
             _threads.value = result
@@ -82,6 +83,27 @@ class ChatViewModel(
                 chatParticipantRepository.add(
                     ChatParticipant(threadId = id, userId = userId2, joinedAt = now)
                 )
+                id
+            }
+            _lastCreatedThreadId.value = threadId
+        }
+    }
+
+    /** Creates a group thread with creator + all participant ids. */
+    fun createGroupThread(creatorId: String, participantIds: List<String>) {
+        viewModelScope.launch {
+            val threadId = withContext(Dispatchers.IO) {
+                val now = System.currentTimeMillis()
+                val thread = ChatThread(createdAt = now, updatedAt = now)
+                val id = chatThreadRepository.add(thread)
+                chatParticipantRepository.add(
+                    ChatParticipant(threadId = id, userId = creatorId, joinedAt = now)
+                )
+                participantIds.forEach { uid ->
+                    chatParticipantRepository.add(
+                        ChatParticipant(threadId = id, userId = uid, joinedAt = now)
+                    )
+                }
                 id
             }
             _lastCreatedThreadId.value = threadId
