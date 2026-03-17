@@ -2,6 +2,8 @@ package com.yourapp
 
 // -------- AI usage (prompts) --------
 // Prompt: "backend and MVVM for the chats is built out" → Chat detail screen: messages list, send field, ViewModel.selectThread/sendMessage, onBack.
+// Prompt:; "help me implement navigation between followers, following,, and posts"
+// Prompt:: "How do I link photos to a new post button"
 
 import android.app.Application
 import androidx.compose.foundation.background
