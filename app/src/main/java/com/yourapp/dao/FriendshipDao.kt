@@ -14,6 +14,19 @@ interface FriendshipDao {
     @Query("SELECT * FROM friendships WHERE userId = :userId OR friendId = :userId")
     suspend fun getByUserId(userId: String): List<Friendship>
 
+    /*
+     * Prompt intent (Profile backend plan):
+     * - getFollowersOf(userId): users who follow the given user (friendId = profile user).
+     * - getFollowingBy(userId): users the given user follows (userId = profile user).
+     */
+    // Returns users who follow this profile (friendId matches the profile user).
+    @Query("SELECT * FROM friendships WHERE friendId = :userId")
+    suspend fun getFollowersOf(userId: String): List<Friendship>
+
+    // Returns users this profile follows (userId is the profile user).
+    @Query("SELECT * FROM friendships WHERE userId = :userId")
+    suspend fun getFollowingBy(userId: String): List<Friendship>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(friendship: Friendship)
 
