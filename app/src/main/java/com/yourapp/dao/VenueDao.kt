@@ -2,6 +2,7 @@ package com.yourapp.dao
 
 import androidx.room.*
 import com.yourapp.model.Venue
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface VenueDao {
@@ -9,7 +10,10 @@ interface VenueDao {
     suspend fun getById(id: String): Venue?
 
     @Query("SELECT * FROM venues")
-    suspend fun getAll(): List<Venue>
+    fun getAllFlow(): Flow<List<Venue>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(venues: List<Venue>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(venue: Venue)
