@@ -30,6 +30,7 @@ import com.yourapp.model.ChatThread
 import com.yourapp.model.Friendship
 import com.yourapp.model.Photo
 import com.yourapp.model.ProfilePost
+import com.yourapp.model.TicketListing
 import com.yourapp.model.User
 import com.yourapp.model.Venue
 import com.yourapp.repository.UserRepository
@@ -156,6 +157,9 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                     3 -> NightLifeStoreScreen(
+                        currentUserId = currentUserId,
+                        ticketListings = appData.ticketListings,
+                        myTickets = appData.myTickets,
                         mockFriends = friends,
                         currentPage = currentPage,
                         onNavigateToHome = { currentPage = 0 },
@@ -391,6 +395,30 @@ class MainActivity : ComponentActivity() {
                     userId = sampleUserId.toString(),
                     friendId = friendUserId.toString(),
                     createdAt = now
+                )
+            )
+            app.ticketListingRepository.add(
+                TicketListing(
+                    sellerId = friendUserId.toString(),
+                    eventId = null,
+                    eventName = "Midnight Rooftop Party",
+                    venue = "The Night Owl",
+                    eventDate = now + 86_400_000L,
+                    price = 45.0,
+                    qtyAvailable = 3,
+                    createdAt = now
+                )
+            )
+            app.ticketListingRepository.add(
+                TicketListing(
+                    sellerId = sampleUserId.toString(),
+                    eventId = null,
+                    eventName = "Downtown DJ Night",
+                    venue = "Neon District Club",
+                    eventDate = now + 172_800_000L,
+                    price = 32.5,
+                    qtyAvailable = 5,
+                    createdAt = now + 1
                 )
             )
             app.profilePostRepository.add(
