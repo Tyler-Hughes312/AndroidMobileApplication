@@ -4,6 +4,8 @@ package com.yourapp.database
 // Prompt: "Connect to an SQLite database... using the structure of the user database with MVVM already created."
 //         → Application builds nightlife_db and exposes all repositories.
 // Prompt: "where can i find the user database" → Log in onCreate with getDatabasePath("nightlife_db").absolutePath.
+// Prompt: "Agent 2 - pass PhotoDao into ProfilePostRepository constructor for profile post cover loading."
+// Prompt: "Agent 4 - expose profilePostRepository and photoRepository for ProfileViewModelFactory/profile screen wiring."
 
 import android.app.Application
 import android.util.Log
@@ -40,7 +42,10 @@ class NightlifeApplication : Application() {
     val chatThreadRepository: ChatThreadRepository by lazy { ChatThreadRepository(database.chatThreadDao()) }
     val chatParticipantRepository: ChatParticipantRepository by lazy { ChatParticipantRepository(database.chatParticipantDao()) }
     val chatMessageRepository: ChatMessageRepository by lazy { ChatMessageRepository(database.chatMessageDao()) }
-    val profilePostRepository: ProfilePostRepository by lazy { ProfilePostRepository(database.profilePostDao()) }
+    // Repositories below support profile screen data loading.
+    val profilePostRepository: ProfilePostRepository by lazy {
+        ProfilePostRepository(database.profilePostDao(), database.photoDao())
+    }
     val photoRepository: PhotoRepository by lazy { PhotoRepository(database.photoDao()) }
     val venuePhotoRepository: VenuePhotoRepository by lazy { VenuePhotoRepository(database.venuePhotoDao()) }
     val achievementRepository: AchievementRepository by lazy { AchievementRepository(database.achievementDao()) }
