@@ -77,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourapp.model.Friend
 import com.yourapp.viewmodel.ProfileViewModel
 import com.yourapp.viewmodel.ProfileViewModelFactory
 import java.text.SimpleDateFormat

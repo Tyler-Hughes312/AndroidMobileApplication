@@ -10,6 +10,7 @@ data class Venue(
     val latitude: Double,
     val longitude: Double,
     val address: String? = null,
+    val type: String = "Bar", // "Bar" or "Club"
     val fetchedAtLat: Double? = null,
     val fetchedAtLng: Double? = null
 )

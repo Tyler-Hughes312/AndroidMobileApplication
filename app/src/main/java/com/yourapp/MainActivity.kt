@@ -24,9 +24,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import com.yourapp.database.NightlifeApplication
 import kotlinx.coroutines.withContext
+import com.yourapp.model.Bar
 import com.yourapp.model.ChatMessage
 import com.yourapp.model.ChatParticipant
 import com.yourapp.model.ChatThread
+import com.yourapp.model.Friend
 import com.yourapp.model.Friendship
 import com.yourapp.model.Photo
 import com.yourapp.model.ProfilePost
@@ -64,7 +66,7 @@ class MainActivity : ComponentActivity() {
                             imageRes = R.drawable.map_placeholder,
                             rating = 0.0,
                             distance = v.address ?: "",
-                            tags = listOf("Bar"),
+                            tags = listOf(v.type),
                             status = ""
                         )
                     }
@@ -379,6 +381,47 @@ class MainActivity : ComponentActivity() {
                     updatedAt = now
                 )
             )
+            // NYC venues
+            app.venueRepository.add(
+                Venue(
+                    id = "venue_the_dl",
+                    name = "The DL",
+                    latitude = 40.7202,
+                    longitude = -73.9888,
+                    address = "95 Delancey St, New York, NY 10002",
+                    type = "Club"
+                )
+            )
+            app.venueRepository.add(
+                Venue(
+                    id = "venue_marquee",
+                    name = "Marquee New York",
+                    latitude = 40.7505,
+                    longitude = -74.0044,
+                    address = "289 10th Ave, New York, NY 10001",
+                    type = "Club"
+                )
+            )
+            app.venueRepository.add(
+                Venue(
+                    id = "venue_lavo",
+                    name = "Lavo Nightclub",
+                    latitude = 40.7630,
+                    longitude = -73.9715,
+                    address = "39 E 58th St, New York, NY 10022",
+                    type = "Club"
+                )
+            )
+            app.venueRepository.add(
+                Venue(
+                    id = "venue_webster_hall",
+                    name = "Webster Hall",
+                    latitude = 40.7317,
+                    longitude = -73.9891,
+                    address = "125 E 11th St, New York, NY 10003",
+                    type = "Club"
+                )
+            )
             app.venueRepository.add(
                 Venue(
                     id = "venue_night_owl",
@@ -386,6 +429,7 @@ class MainActivity : ComponentActivity() {
                     latitude = 37.7749,
                     longitude = -122.4194,
                     address = "123 Main St",
+                    type = "Bar",
                     fetchedAtLat = null,
                     fetchedAtLng = null
                 )
