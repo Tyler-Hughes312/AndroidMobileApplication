@@ -10,4 +10,12 @@ class VenueRepository(private val venueDao: VenueDao) {
     suspend fun update(venue: Venue) { venueDao.update(venue) }
     suspend fun delete(venue: Venue) { venueDao.delete(venue) }
     suspend fun deleteAll() { venueDao.deleteAll() }
+
+    /**
+     * Fetches venues near the specified location.
+     * Currently a placeholder to resolve build errors.
+     */
+    suspend fun fetchNearbyVenues(latitude: Double, longitude: Double) {
+        // Implementation for fetching nearby venues from a remote API or local database
+    }
 }
