@@ -15,12 +15,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yourapp.model.Ticket
 import com.yourapp.model.TicketListing
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NightLifeStoreScreen(
+    currentUserId: String?,
+    ticketListings: List<TicketListing>,
+    myTickets: List<Ticket>,
     mockFriends: List<Friend>,
     currentPage: Int = 3,
     onNavigateToHome: () -> Unit = {},
@@ -29,8 +33,7 @@ fun NightLifeStoreScreen(
     onNavigateToStore: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {}
 ) {
-    val appData = LocalAppData.current
-    val listings = appData.ticketListings
+    val listings = ticketListings
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -86,6 +89,56 @@ fun NightLifeStoreScreen(
                 modifier = Modifier.padding(16.dp),
                 color = Color(0xFF1E293B)
             )
+
+            if (myTickets.isNotEmpty() && !currentUserId.isNullOrBlank()) {
+                Text(
+                    text = "My Tickets",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = Color(0xFF334155)
+                )
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 180.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(myTickets) { ticket ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ticket.eventName ?: "Event ticket",
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF1E293B)
+                                    )
+                                    Text(
+                                        text = ticket.venue ?: "Unknown venue",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF64748B)
+                                    )
+                                }
+                                Text(
+                                    text = "x${ticket.qty}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF7C3AED)
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             if (listings.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
