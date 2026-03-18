@@ -53,9 +53,20 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    
+    // Icons
+    implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.compose.material.icons.extended)
+
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
-    implementation(libs.play.services.maps)
+    
+    // Google Maps & Places
+    implementation(libs.google.maps)
+    implementation(libs.google.places)
+    implementation(libs.google.maps.compose)
+    implementation(libs.kotlinx.coroutines.play.services)
+
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
