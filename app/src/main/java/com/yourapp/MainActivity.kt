@@ -308,6 +308,7 @@ class MainActivity : ComponentActivity() {
                     val users = app.userRepository.getAllUsers()
                     val currentUser = users.firstOrNull()
                     val venues = app.venueRepository.getAll()
+                    val ticketListings = app.ticketListingRepository.getAll()
                     val friends = if (currentUser != null) {
                         app.friendshipRepository.getByUserId(currentUser.id.toString())
                             .mapNotNull { f ->
@@ -315,10 +316,17 @@ class MainActivity : ComponentActivity() {
                                 app.userRepository.getUserById(friendId)
                             }
                     } else emptyList()
+                    val myTickets = if (currentUser != null) {
+                        app.ticketRepository.getByUserId(currentUser.id.toString())
+                    } else {
+                        emptyList()
+                    }
                     appData = AppData(
                         currentUser = currentUser,
                         venues = venues,
-                        friends = friends
+                        friends = friends,
+                        ticketListings = ticketListings,
+                        myTickets = myTickets
                     )
                 } catch (_: Exception) { }
             }
@@ -333,7 +341,8 @@ class MainActivity : ComponentActivity() {
     private suspend fun clearAndInsertSampleData() {
         val app = application as? NightlifeApplication ?: return
         try {
-            app.chatThreadRepository.getAll().forEach { app.chatThreadRepository.delete(it) }
+            app.ticketListingRepository.deleteAll()
+            app.ticketRepository.deleteAll()
             app.friendshipRepository.deleteAll()
             app.venueRepository.deleteAll()
             app.userRepository.deleteAll()

@@ -10,4 +10,5 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
     suspend fun add(ticketListing: TicketListing) { ticketListingDao.insert(ticketListing) }
     suspend fun update(ticketListing: TicketListing) { ticketListingDao.update(ticketListing) }
     suspend fun delete(ticketListing: TicketListing) { ticketListingDao.delete(ticketListing) }
+    suspend fun deleteAll() { ticketListingDao.deleteAll() }
 }

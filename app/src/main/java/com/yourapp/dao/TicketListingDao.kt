@@ -22,4 +22,7 @@ interface TicketListingDao {
 
     @Delete
     suspend fun delete(ticketListing: TicketListing)
+
+    @Query("DELETE FROM ticket_listings")
+    suspend fun deleteAll()
 }
