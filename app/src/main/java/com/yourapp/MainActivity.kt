@@ -14,9 +14,9 @@ import androidx.lifecycle.lifecycleScope
 import com.yourapp.database.NightlifeApplication
 import kotlinx.coroutines.withContext
 import com.yourapp.model.Friendship
+import com.yourapp.model.TicketListing
 import com.yourapp.model.User
 import com.yourapp.model.Venue
-import com.yourapp.model.TicketListing
 import com.yourapp.repository.UserRepository
 import com.yourapp.ui.theme.AndroidNightlifeAppTheme
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val bars = barsFromDb
                     val friends = friendsFromDb
+                    val currentUserId = appData.currentUser?.id?.toString()
 
                     var currentPage by remember { mutableStateOf(0) }
                     when (currentPage) {
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
                         onNavigateToProfile = { currentPage = 4}
                     )
                     1 -> NightLifeChatScreen(
+                        currentUserId = currentUserId,
                         mockFriends = friends,
                         currentPage = currentPage,
                         onNavigateToHome = { currentPage = 0 },
@@ -124,6 +126,7 @@ class MainActivity : ComponentActivity() {
                     val users = app.userRepository.getAllUsers()
                     val currentUser = users.firstOrNull()
                     val venues = app.venueRepository.getAll()
+                    val ticketListings = app.ticketListingRepository.getAll()
                     val friends = if (currentUser != null) {
                         app.friendshipRepository.getByUserId(currentUser.id.toString())
                             .mapNotNull { f ->
@@ -131,15 +134,16 @@ class MainActivity : ComponentActivity() {
                                 app.userRepository.getUserById(friendId)
                             }
                     } else emptyList()
-                    val listings = app.ticketListingRepository.getAll()
                     val myTickets = if (currentUser != null) {
                         app.ticketRepository.getByUserId(currentUser.id.toString())
-                    } else emptyList()
+                    } else {
+                        emptyList()
+                    }
                     appData = AppData(
                         currentUser = currentUser,
                         venues = venues,
                         friends = friends,
-                        ticketListings = listings,
+                        ticketListings = ticketListings,
                         myTickets = myTickets
                     )
                 } catch (_: Exception) { }
@@ -155,11 +159,11 @@ class MainActivity : ComponentActivity() {
     private suspend fun clearAndInsertSampleData() {
         val app = application as? NightlifeApplication ?: return
         try {
+            app.ticketListingRepository.deleteAll()
+            app.ticketRepository.deleteAll()
             app.friendshipRepository.deleteAll()
             app.venueRepository.deleteAll()
             app.userRepository.deleteAll()
-            app.ticketListingRepository.deleteAll()
-            app.ticketRepository.deleteAll()
 
             val now = System.currentTimeMillis()
             val userRepo = app.userRepository
@@ -207,29 +211,18 @@ class MainActivity : ComponentActivity() {
                     createdAt = now
                 )
             )
-
-            // Add sample ticket listings
             app.ticketListingRepository.add(
                 TicketListing(
                     sellerId = friendUserId.toString(),
-                    eventName = "Friday Night Fever",
+                    eventId = null,
+                    eventName = "Midnight Rooftop Party",
                     venue = "The Night Owl",
-                    price = 25.0,
-                    qtyAvailable = 4,
+                    eventDate = now + 86_400_000L,
+                    price = 45.0,
+                    qtyAvailable = 3,
                     createdAt = now
                 )
             )
-            app.ticketListingRepository.add(
-                TicketListing(
-                    sellerId = friendUserId.toString(),
-                    eventName = "Techno Tuesday",
-                    venue = "Pulse Club",
-                    price = 15.0,
-                    qtyAvailable = 2,
-                    createdAt = now
-                )
-            )
-
         } catch (_: Exception) { }
     }
 }
