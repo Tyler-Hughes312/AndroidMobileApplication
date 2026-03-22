@@ -33,10 +33,9 @@ import com.yourapp.model.ProfilePost
 import com.yourapp.model.TicketListing
 import com.yourapp.model.User
 import com.yourapp.model.Venue
-import com.yourapp.repository.UserRepository
 import com.yourapp.ui.theme.AndroidNightlifeAppTheme
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -50,9 +49,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        runBlocking(Dispatchers.IO) {
+        
+        // Seeding data asynchronously to avoid blocking the main thread during startup.
+        lifecycleScope.launch(Dispatchers.IO) {
             clearAndInsertSampleData()
         }
+
         setContent {
             AndroidNightlifeAppTheme(dynamicColor = false) {
                 AppDataProvider {
@@ -144,7 +146,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     2 -> NightLifeMapScreen(
-                        mockFriends = friends,
+                        venues = appData.venues,
                         currentPage = currentPage,
                         onNavigateToHome = { currentPage = 0 },
                         onNavigateToChats = { currentPage = 1 },
