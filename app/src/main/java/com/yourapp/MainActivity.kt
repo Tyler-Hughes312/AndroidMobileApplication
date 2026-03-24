@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     2 -> NightLifeMapScreen(
-                        mockFriends = friends,
+                        venues = appData.venues,
                         currentPage = currentPage,
                         onNavigateToHome = { currentPage = 0 },
                         onNavigateToChats = { currentPage = 1 },
