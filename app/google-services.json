@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1056544589166",
+    "project_id": "uc3m-it-2026-16504-g08-97",
+    "storage_bucket": "uc3m-it-2026-16504-g08-97.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1056544589166:android:89c07cc0bcd5963943ad7f",
+        "android_client_info": {
+          "package_name": "edu.UC3M.whereuat"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1056544589166-ko4tceto1d6lnmqe6pe5mfge2c7pumb9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBPIKZccEzwlHr7jz-0rYdfPxZaYGPJdXs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1056544589166-ko4tceto1d6lnmqe6pe5mfge2c7pumb9.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -40,10 +40,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
@@ -77,6 +77,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.FirebaseApp
+import com.google.firebase.storage.FirebaseStorage
 import com.yourapp.model.Friend
 import com.yourapp.viewmodel.ProfileViewModel
 import com.yourapp.viewmodel.ProfileViewModelFactory
@@ -88,8 +91,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.produceState
-import java.io.File
-import java.io.FileOutputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,7 +106,8 @@ fun NightLifeProfileScreen(
     onNavigateToChats: () -> Unit = {},
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {}
+    onNavigateToProfile: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as Application
     val appData = LocalAppData.current
@@ -131,8 +133,8 @@ fun NightLifeProfileScreen(
                 title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
                 actions = {
-                    IconButton(onClick = { }) {
-                        Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                 }
             )
@@ -362,7 +364,11 @@ fun NightLifeProfileScreen(
             onDismiss = { showAddPostSheet = false },
             onSubmit = { caption, selectedImageUri ->
                 scope.launch {
-                    val storedPath = persistPhotoToBackendStorage(app, selectedImageUri)
+                    val storedPath = uploadPhotoToFirebaseStorage(
+                        context = app,
+                        sourceUri = selectedImageUri,
+                        userId = currentUserId ?: ""
+                    )
                     viewModel.createPost(
                         profileUserId = currentUserId,
                         caption = caption,
@@ -387,7 +393,8 @@ fun NightLifeProfileFollowersScreen(
     onNavigateToChats: () -> Unit = {},
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {}
+    onNavigateToProfile: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as Application
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
@@ -405,7 +412,8 @@ fun NightLifeProfileFollowersScreen(
         onNavigateToChats = onNavigateToChats,
         onNavigateToMap = onNavigateToMap,
         onNavigateToStore = onNavigateToStore,
-        onNavigateToProfile = onNavigateToProfile
+        onNavigateToProfile = onNavigateToProfile,
+        onOpenSettings = onOpenSettings
     )
 }
 
@@ -420,7 +428,8 @@ fun NightLifeProfileFollowingScreen(
     onNavigateToChats: () -> Unit = {},
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {}
+    onNavigateToProfile: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as Application
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
@@ -438,7 +447,8 @@ fun NightLifeProfileFollowingScreen(
         onNavigateToChats = onNavigateToChats,
         onNavigateToMap = onNavigateToMap,
         onNavigateToStore = onNavigateToStore,
-        onNavigateToProfile = onNavigateToProfile
+        onNavigateToProfile = onNavigateToProfile,
+        onOpenSettings = onOpenSettings
     )
 }
 
@@ -453,7 +463,8 @@ fun NightLifeProfilePostDetailScreen(
     onNavigateToChats: () -> Unit = {},
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {}
+    onNavigateToProfile: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as Application
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
@@ -476,6 +487,11 @@ fun NightLifeProfilePostDetailScreen(
                         onBack()
                     }) {
                         Text("Back")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                 }
             )
@@ -552,7 +568,8 @@ private fun ProfileUsersListScaffold(
     onNavigateToChats: () -> Unit,
     onNavigateToMap: () -> Unit,
     onNavigateToStore: () -> Unit,
-    onNavigateToProfile: () -> Unit
+    onNavigateToProfile: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     Scaffold(
         topBar = {
@@ -561,6 +578,11 @@ private fun ProfileUsersListScaffold(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
                 navigationIcon = {
                     Button(onClick = onBack) { Text("Back") }
+                },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    }
                 }
             )
         },
@@ -805,22 +827,30 @@ private fun loadBitmapFromSource(context: Context, source: String?): Bitmap? {
     }
 }
 
-private suspend fun persistPhotoToBackendStorage(context: Context, sourceUri: Uri): String? {
+private suspend fun uploadPhotoToFirebaseStorage(
+    context: Context,
+    sourceUri: Uri,
+    userId: String
+): String? {
     return withContext(Dispatchers.IO) {
-        try {
-            val outputDir = File(context.filesDir, "profile_posts")
-            if (!outputDir.exists()) outputDir.mkdirs()
-            val outputFile = File(outputDir, "post_${System.currentTimeMillis()}.jpg")
+        tryUploadPhotoToFirebaseStorage(context, sourceUri, userId)
+    }
+}
 
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                FileOutputStream(outputFile).use { output ->
-                    input.copyTo(output)
-                }
-            } ?: return@withContext null
-
-            outputFile.absolutePath
-        } catch (_: Exception) {
-            null
-        }
+private fun tryUploadPhotoToFirebaseStorage(
+    context: Context,
+    sourceUri: Uri,
+    userId: String
+): String? {
+    return try {
+        val app = FirebaseApp.initializeApp(context) ?: return null
+        val storage = FirebaseStorage.getInstance(app)
+        val bytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() } ?: return null
+        val remotePath = "profile_posts/$userId/post_${System.currentTimeMillis()}.jpg"
+        val fileRef = storage.reference.child(remotePath)
+        Tasks.await(fileRef.putBytes(bytes))
+        Tasks.await(fileRef.downloadUrl).toString()
+    } catch (_: Exception) {
+        null
     }
 }
