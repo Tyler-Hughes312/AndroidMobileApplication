@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -51,7 +51,8 @@ fun NightLifeMapScreen(
     onNavigateToChats: () -> Unit = {},
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {}
+    onNavigateToProfile: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val defaultLocation = LatLng(37.7749, -122.4194) // San Francisco
     val cameraPositionState = rememberCameraPositionState {
@@ -64,8 +65,8 @@ fun NightLifeMapScreen(
                 title = { Text("NightLife Map", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
                 actions = {
-                    IconButton(onClick = { }) {
-                        Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                 }
             )

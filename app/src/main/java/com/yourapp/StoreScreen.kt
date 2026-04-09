@@ -31,7 +31,8 @@ fun NightLifeStoreScreen(
     onNavigateToChats: () -> Unit = {},
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {}
+    onNavigateToProfile: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val listings = ticketListings
     val snackbarHostState = remember { SnackbarHostState() }
@@ -44,8 +45,8 @@ fun NightLifeStoreScreen(
                 title = { Text("Marketplace", fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
                 actions = {
-                    IconButton(onClick = { }) {
-                        Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                 }
             )
