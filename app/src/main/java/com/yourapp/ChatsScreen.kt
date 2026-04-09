@@ -26,10 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
@@ -80,7 +80,8 @@ fun NightLifeChatScreen(
     onNavigateToChats: () -> Unit = {},
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {}
+    onNavigateToProfile: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as Application
     val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
@@ -125,8 +126,8 @@ fun NightLifeChatScreen(
                 title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
                 actions = {
-                    IconButton(onClick = { }) {
-                        Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                 }
             )
@@ -236,13 +237,19 @@ private fun NewChatSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var friendSearchQuery by remember { mutableStateOf("") }
+    val searchedUsers by viewModel.searchedUsers.collectAsState(initial = emptyList())
+    val friendIds by viewModel.friendIds.collectAsState(initial = emptySet())
     val selectedFriends = remember { mutableStateSetOf<User>() }
 
-    val filteredFriends = remember(friends, friendSearchQuery) {
-        val q = friendSearchQuery.trim().lowercase()
-        if (q.isEmpty()) friends
-        else friends.filter { u ->
-            (u.displayName ?: u.email).lowercase().contains(q)
+    LaunchedEffect(currentUserId) {
+        currentUserId?.let { uid ->
+            viewModel.loadFriendIds(uid)
+            viewModel.searchUsers(uid, "")
+        }
+    }
+    LaunchedEffect(friendSearchQuery, currentUserId) {
+        currentUserId?.let { uid ->
+            viewModel.searchUsers(uid, friendSearchQuery)
         }
     }
 
@@ -279,10 +286,11 @@ private fun NewChatSheet(
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(filteredFriends.size) { i ->
-                    val user = filteredFriends[i]
+                items(searchedUsers.size) { i ->
+                    val user = searchedUsers[i]
                     val name = user.displayName ?: user.email.substringBefore("@")
                     val isSelected = user in selectedFriends
+                    val isFriend = friendIds.contains(user.id.toString())
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -299,6 +307,18 @@ private fun NewChatSheet(
                             fontSize = 16.sp,
                             color = Color(0xFF1E293B)
                         )
+                        if (!isFriend) {
+                            currentUserId?.let { uid ->
+                                Text(
+                                    text = "Add",
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .clickable { viewModel.addFriend(uid, user.id.toString()) },
+                                    color = Color(0xFF7C3AED),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
                         Text(
                             text = if (isSelected) "✓" else "",
                             fontSize = 14.sp,

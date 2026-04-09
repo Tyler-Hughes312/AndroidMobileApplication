@@ -9,6 +9,8 @@ package com.yourapp.viewmodel
 // Prompt excerpt recorded (PROFILE_PAGE_BACKEND_PLAN.md Agent 5 dependency):
 //   - UI consumes this ViewModel via collectAsState for profileUser, postsWithCover, followers/following,
 //     selectedPost, and photosForSelectedPost without changing repository/ViewModel APIs.
+// Prompt: "Implement Firebase-Primary Data Migration Plan"
+//         → createPost now uses repository-resolved post ID from Firebase-backed write path.
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -122,20 +124,16 @@ class ProfileViewModel(
         viewModelScope.launch {
             val created = withContext(Dispatchers.IO) {
                 val now = System.currentTimeMillis()
-                profilePostRepository.add(
+                val createdPost = profilePostRepository.add(
                     ProfilePost(
                         userId = profileUserId,
                         caption = caption?.trim()?.takeIf { it.isNotBlank() },
                         createdAt = now
                     )
                 )
+                val newPostId = createdPost.id
 
-                val newPostId = profilePostRepository
-                    .getByUserId(profileUserId)
-                    .firstOrNull()
-                    ?.id
-
-                if (newPostId != null && !storedImagePath.isNullOrBlank()) {
+                if (!storedImagePath.isNullOrBlank()) {
                     photoRepository.add(
                         Photo(
                             userId = profileUserId,
@@ -146,7 +144,7 @@ class ProfileViewModel(
                         )
                     )
                 }
-                newPostId != null
+                true
             }
 
             if (created) loadProfile(profileUserId)
