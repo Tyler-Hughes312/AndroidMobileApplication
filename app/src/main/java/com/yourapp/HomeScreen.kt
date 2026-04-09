@@ -56,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yourapp.model.Bar
+import com.yourapp.model.Friend
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -306,7 +308,3 @@ fun NightLifeHomeScreen(
         }
     }
 }
-
-// Helper data classes
-data class Bar(val id: Int, val name: String, val imageRes: Int, val rating: Double, val distance: String, val tags: List<String>, val status: String)
-data class Friend(val id: Int, val name: String, val avatarRes: Int)

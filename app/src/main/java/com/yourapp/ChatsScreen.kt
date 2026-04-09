@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourapp.model.Friend
 import com.yourapp.model.User
 import com.yourapp.viewmodel.ChatThreadWithOther
 import com.yourapp.viewmodel.ChatViewModel

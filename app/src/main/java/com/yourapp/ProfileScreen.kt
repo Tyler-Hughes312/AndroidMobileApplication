@@ -80,6 +80,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.storage.FirebaseStorage
+import com.yourapp.model.Friend
 import com.yourapp.viewmodel.ProfileViewModel
 import com.yourapp.viewmodel.ProfileViewModelFactory
 import java.text.SimpleDateFormat
