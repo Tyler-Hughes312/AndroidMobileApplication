@@ -57,7 +57,8 @@ fun NightLifeMapScreen(
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onOpenBarDetails: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val venueRepo = (context.applicationContext as? NightlifeApplication)?.venueRepository
@@ -153,7 +154,11 @@ fun NightLifeMapScreen(
                         Marker(
                             state = MarkerState(position = LatLng(venue.latitude, venue.longitude)),
                             title = venue.name,
-                            snippet = venue.address
+                            snippet = venue.address,
+                            onClick = {
+                                onOpenBarDetails(venue.id)
+                                true
+                            }
                         )
                     }
                 }

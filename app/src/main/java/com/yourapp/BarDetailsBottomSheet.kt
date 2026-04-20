@@ -1,0 +1,237 @@
+package com.yourapp
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.yourapp.database.NightlifeApplication
+import com.yourapp.model.Photo
+import com.yourapp.model.Venue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import java.net.URL
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BarDetailsBottomSheet(
+    venue: Venue,
+    onDismiss: () -> Unit,
+    onOpenTickets: () -> Unit
+) {
+    val context = LocalContext.current
+    val appData = LocalAppData.current
+    val app = context.applicationContext as? NightlifeApplication
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val goingUserIds by produceState(initialValue = emptyList<String>(), venue.id) {
+        value = withContext(Dispatchers.IO) {
+            val going = app?.goingRepository?.getByVenueId(venue.id).orEmpty()
+            going.map { it.userId }
+        }
+    }
+
+    val venuePhotos by produceState(initialValue = emptyList<Photo>(), venue.id) {
+        value = withContext(Dispatchers.IO) {
+            val links = app?.venuePhotoRepository?.getByVenueId(venue.id).orEmpty()
+            links.mapNotNull { link -> app?.photoRepository?.getById(link.photoId) }
+        }
+    }
+
+    val matchingTickets = matchingTicketListingsForVenue(appData.ticketListings, venue.name)
+    val friendsGoing = friendNamesGoingToVenue(goingUserIds = goingUserIds, friends = appData.friends)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(text = venue.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text(
+                        text = "${venue.type} • ${venue.address ?: "Address unavailable"}",
+                        color = Color.Gray,
+                        fontSize = 13.sp
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatChip(label = "Total going", value = goingUserIds.distinct().size.toString())
+                StatChip(label = "Friends going", value = friendsGoing.size.toString())
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(text = "Friends going", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            if (friendsGoing.isEmpty()) {
+                Text("No friends from your network are marked going yet.", color = Color.Gray, fontSize = 13.sp)
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(friendsGoing) { name ->
+                        Box(
+                            modifier = Modifier
+                                .background(Color(0xFFEDE9FE), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(name, color = Color(0xFF5B21B6), fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(text = "Photos", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            if (venuePhotos.isEmpty()) {
+                Text("No photos yet.", color = Color.Gray, fontSize = 13.sp)
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(venuePhotos, key = { it.id }) { photo ->
+                        VenuePhotoPreview(
+                            source = photo.thumbnailUrl ?: photo.url,
+                            modifier = Modifier
+                                .size(width = 140.dp, height = 100.dp)
+                                .background(Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(text = "Reviews", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            ReviewCard(
+                author = "System",
+                rating = 0,
+                body = "No reviews yet. Be the first to leave one."
+            )
+
+            if (matchingTickets.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(18.dp))
+                Button(
+                    onClick = onOpenTickets,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("View tickets (${matchingTickets.size})")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatChip(label: String, value: String) {
+    Card {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(value, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+            Text(label, color = Color.Gray, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun ReviewCard(author: String, rating: Int, body: String) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text("$author • $rating/5", fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(body, color = Color(0xFF475569), fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun VenuePhotoPreview(
+    source: String?,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val bitmapState = produceState<Bitmap?>(initialValue = null, source) {
+        value = withContext(Dispatchers.IO) { loadBitmapFromSource(context, source) }
+    }
+    val bitmap = bitmapState.value
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = "Venue photo",
+            modifier = modifier,
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Text("No photo", color = Color(0xFF64748B), fontSize = 12.sp)
+        }
+    }
+}
+
+private fun loadBitmapFromSource(context: Context, source: String?): Bitmap? {
+    if (source.isNullOrBlank()) return null
+    return try {
+        when {
+            source.startsWith("content://") -> {
+                context.contentResolver.openInputStream(Uri.parse(source))?.use { input ->
+                    BitmapFactory.decodeStream(input)
+                }
+            }
+            source.startsWith("http://") || source.startsWith("https://") || source.startsWith("file://") -> {
+                URL(source).openStream().use { input ->
+                    BitmapFactory.decodeStream(input)
+                }
+            }
+            else -> BitmapFactory.decodeFile(source)
+        }
+    } catch (_: Exception) {
+        null
+    }
+}

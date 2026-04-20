@@ -80,17 +80,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.storage.FirebaseStorage
+import com.yourapp.database.NightlifeApplication
 import com.yourapp.model.Friend
+import androidx.compose.runtime.produceState
+import com.yourapp.model.Venue
 import com.yourapp.viewmodel.ProfileViewModel
 import com.yourapp.viewmodel.ProfileViewModelFactory
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.net.URL
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.produceState
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,9 +109,10 @@ fun NightLifeProfileScreen(
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onOpenBarDetails: (String) -> Unit = {}
 ) {
-    val app = LocalContext.current.applicationContext as Application
+    val app = LocalContext.current.applicationContext as NightlifeApplication
     val appData = LocalAppData.current
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
     val profileUser = viewModel.profileUser.collectAsState(initial = null).value
@@ -117,7 +120,19 @@ fun NightLifeProfileScreen(
     val postCount = viewModel.postCount.collectAsState(initial = 0).value
     val followerCount = viewModel.followerCount.collectAsState(initial = 0).value
     val followingCount = viewModel.followingCount.collectAsState(initial = 0).value
-    val tonightSpots = appData.venues.map { it.name }.distinct().take(6)
+    val activeVenue by produceState<Venue?>(initialValue = null, profileUserId, appData.venues) {
+        value = withContext(Dispatchers.IO) {
+            if (profileUserId.isNullOrBlank()) {
+                null
+            } else {
+                val latestGoing = app
+                    .goingRepository
+                    .getByUserId(profileUserId)
+                    .maxByOrNull { it.createdAt }
+                appData.venues.firstOrNull { it.id == latestGoing?.venueId }
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
 
     var showAddPostSheet by remember { mutableStateOf(false) }
@@ -291,18 +306,35 @@ fun NightLifeProfileScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    if (tonightSpots.isEmpty()) {
+                    if (activeVenue == null) {
                         Text(
                             text = "No spots selected for tonight yet.",
                             color = Color(0xFFE0E7FF),
                             fontSize = 13.sp
                         )
                     } else {
-                        Text(
-                            text = tonightSpots.joinToString("  •  "),
-                            color = Color.White,
-                            fontSize = 13.sp
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = activeVenue!!.name,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = activeVenue!!.address ?: "Address unavailable",
+                                    color = Color(0xFFE0E7FF),
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Button(onClick = { onOpenBarDetails(activeVenue!!.id) }) {
+                                Text("Open")
+                            }
+                        }
                     }
                 }
             }

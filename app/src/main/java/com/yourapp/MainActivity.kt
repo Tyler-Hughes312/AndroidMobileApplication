@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 var isSavingSettings by remember { mutableStateOf(false) }
                 var settingsRefreshKey by remember { mutableStateOf(0) }
                 var selectedProfileSubScreen by remember { mutableStateOf<ProfileSubScreen>(ProfileSubScreen.None) }
+                var selectedBarVenueId by remember { mutableStateOf<String?>(null) }
 
                 if (signedInUserId == null) {
                     NightLifeAuthScreen(
@@ -101,10 +102,12 @@ class MainActivity : ComponentActivity() {
                             showFriendsFeed = false
                             showSettings = false
                             selectedProfileSubScreen = ProfileSubScreen.None
+                            selectedBarVenueId = null
                         }
                     )
                 } else AppDataProvider(activeUserId = signedInUserId, refreshKey = settingsRefreshKey) {
                     val appData = LocalAppData.current
+                    val selectedBarVenue = appData.venues.firstOrNull { it.id == selectedBarVenueId }
                     val barsFromDb = appData.venues.mapIndexed { i, v ->
                         Bar(
                             id = i,
@@ -159,9 +162,11 @@ class MainActivity : ComponentActivity() {
                                 showFriendsFeed = false
                                 showSettings = false
                                 selectedProfileSubScreen = ProfileSubScreen.None
+                                selectedBarVenueId = null
                             }
                         )
-                    } else when (currentPage) {
+                    } else {
+                        when (currentPage) {
                     0 -> {
                         if (showFriendsFeed) {
                             NightLifeFriendsFeedScreen(
@@ -240,6 +245,7 @@ class MainActivity : ComponentActivity() {
                         onNavigateToMap = { },
                         onNavigateToStore = { currentPage = 3},
                         onOpenSettings = { showSettings = true },
+                        onOpenBarDetails = { venueId -> selectedBarVenueId = venueId },
                         onNavigateToProfile = {
                             currentPage = 4
                             selectedProfileSubScreen = ProfileSubScreen.None
@@ -263,7 +269,8 @@ class MainActivity : ComponentActivity() {
                             selectedProfileUserId = currentUserId
                         }
                     )
-                    4 -> when (val subScreen = selectedProfileSubScreen) {
+                    4 -> {
+                        when (val subScreen = selectedProfileSubScreen) {
                         ProfileSubScreen.None -> NightLifeProfileScreen(
                             mockFriends = friends,
                             profileUserId = selectedProfileUserId,
@@ -293,6 +300,7 @@ class MainActivity : ComponentActivity() {
                                 selectedProfileSubScreen = ProfileSubScreen.None
                                 selectedProfileUserId = currentUserId
                             },
+                            onOpenBarDetails = { venueId -> selectedBarVenueId = venueId },
                             onNavigateToProfile = { selectedProfileSubScreen = ProfileSubScreen.None }
                         )
                         ProfileSubScreen.Followers -> NightLifeProfileFollowersScreen(
@@ -384,6 +392,21 @@ class MainActivity : ComponentActivity() {
                                 selectedProfileUserId = currentUserId
                             },
                             onNavigateToProfile = { selectedProfileSubScreen = ProfileSubScreen.None }
+                        )
+                        }
+                    }
+                    }
+
+                    if (selectedBarVenue != null) {
+                        BarDetailsBottomSheet(
+                            venue = selectedBarVenue,
+                            onDismiss = { selectedBarVenueId = null },
+                            onOpenTickets = {
+                                selectedBarVenueId = null
+                                currentPage = 3
+                                showFriendsFeed = false
+                                selectedProfileSubScreen = ProfileSubScreen.None
+                            }
                         )
                     }
                 }
