@@ -27,12 +27,11 @@ class TicketRepository(private val ticketDao: TicketDao) {
             ticketDao.insert(remote)
             return remote
         }
-        return ticketDao.getById(id)
+        return null
     }
 
     suspend fun getAll(): List<Ticket> {
-        val remote = syncFromFirebase()
-        return if (remote.isNotEmpty()) remote else ticketDao.getAll()
+        return syncFromFirebase()
     }
 
     suspend fun getByUserId(userId: String): List<Ticket> {
@@ -45,7 +44,7 @@ class TicketRepository(private val ticketDao: TicketDao) {
         }.getOrDefault(emptyList())
         val mapped = docs.mapNotNull { mapTicketDoc(it) }.sortedByDescending { it.createdAt }
         mapped.forEach { ticketDao.insert(it) }
-        return if (mapped.isNotEmpty()) mapped else ticketDao.getByUserId(userId)
+        return mapped
     }
 
     suspend fun add(ticket: Ticket) {

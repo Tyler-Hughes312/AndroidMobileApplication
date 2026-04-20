@@ -55,13 +55,8 @@ import com.google.firebase.storage.FirebaseStorage
 import com.yourapp.database.NightlifeApplication
 import kotlinx.coroutines.withContext
 import com.yourapp.model.Bar
-import com.yourapp.model.ChatMessage
-import com.yourapp.model.ChatParticipant
-import com.yourapp.model.ChatThread
 import com.yourapp.model.Friend
-import com.yourapp.model.Friendship
 import com.yourapp.model.User
-import kotlinx.coroutines.withContext
 import com.yourapp.ui.theme.AndroidNightlifeAppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -436,7 +431,6 @@ class MainActivity : ComponentActivity() {
                 try {
                     val firestore = FirebaseFirestore.getInstance()
                     val currentUser = if (!activeUserId.isNullOrBlank()) {
-                        val localCurrent = app.userRepository.getUserById(activeUserId)
                         val remoteCurrentDoc = runCatching {
                             Tasks.await(
                                 firestore.collection("users")
@@ -445,26 +439,14 @@ class MainActivity : ComponentActivity() {
                                     .get()
                             ).documents.firstOrNull()
                         }.getOrNull()
-
-                        val syncedCurrent = remoteCurrentDoc?.let { doc ->
-                            val mapped = mapFirestoreUserToLocalUser(doc, activeUserId)
-                            if (mapped != null) {
-                                val existingById = app.userRepository.getUserById(mapped.id.toString())
-                                if (existingById == null) app.userRepository.addUser(mapped)
-                                else app.userRepository.updateUser(
-                                    existingById.copy(
-                                        email = mapped.email,
-                                        displayName = mapped.displayName ?: existingById.displayName,
-                                        bio = mapped.bio ?: existingById.bio,
-                                        avatarUrl = mapped.avatarUrl ?: existingById.avatarUrl,
-                                        updatedAt = mapped.updatedAt ?: System.currentTimeMillis()
-                                    )
-                                )
-                            }
-                            mapped
+                        val directCurrentDoc = if (remoteCurrentDoc != null) {
+                            remoteCurrentDoc
+                        } else {
+                            runCatching { Tasks.await(firestore.collection("users").document(activeUserId).get()) }
+                                .getOrNull()
+                                ?.takeIf { it.exists() }
                         }
-
-                        syncedCurrent ?: localCurrent
+                        directCurrentDoc?.let { doc -> mapFirestoreUserToLocalUser(doc, activeUserId) }
                     } else {
                         null
                     }
@@ -472,46 +454,40 @@ class MainActivity : ComponentActivity() {
                     val venues = app.venueRepository.getAll()
                     val ticketListings = app.ticketListingRepository.getAll()
                     val friends = if (currentUser != null) {
-                        val firebaseFriendships = runCatching {
+                        val currentUserIds = mutableSetOf(currentUser.id)
+                        runCatching {
                             Tasks.await(
-                                firestore.collection("friendships")
-                                    .whereEqualTo("userId", currentUser.id.toString())
+                                firestore.collection("users")
+                                    .whereEqualTo("localUserId", currentUser.id)
+                                    .limit(1)
                                     .get()
-                            ).documents
-                        }.getOrDefault(emptyList())
+                            ).documents.firstOrNull()
+                        }.getOrNull()?.let { currentUserIds += it.id }
 
-                        firebaseFriendships.forEach { doc ->
-                            val friendId = doc.getString("friendId") ?: return@forEach
-                            val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
-                            app.friendshipRepository.add(
-                                Friendship(
-                                    userId = currentUser.id.toString(),
-                                    friendId = friendId,
-                                    createdAt = createdAt
-                                )
-                            )
+                        val firebaseFriendships = currentUserIds.flatMap { userId ->
+                            runCatching {
+                                Tasks.await(
+                                    firestore.collection("friendships")
+                                        .whereEqualTo("userId", userId)
+                                        .get()
+                                ).documents
+                            }.getOrDefault(emptyList())
                         }
 
-                        val friendIds = firebaseFriendships.mapNotNull { it.getString("friendId") }
+                        val friendIds = firebaseFriendships.mapNotNull { it.getString("friendId") }.distinct()
                         friendIds.mapNotNull { friendId ->
-                            val localFriend = app.userRepository.getUserById(friendId)
-                            if (localFriend != null) {
-                                localFriend
-                            } else {
-                                val remoteFriendDoc = runCatching {
-                                    Tasks.await(
-                                        firestore.collection("users")
-                                            .whereEqualTo("localUserId", friendId)
-                                            .limit(1)
-                                            .get()
-                                    ).documents.firstOrNull()
-                                }.getOrNull()
-                                val mapped = remoteFriendDoc?.let { mapFirestoreUserToLocalUser(it, friendId) }
-                                if (mapped != null) {
-                                    app.userRepository.addUser(mapped)
-                                }
-                                mapped
-                            }
+                            val remoteFriendByLocalId = runCatching {
+                                Tasks.await(
+                                    firestore.collection("users")
+                                        .whereEqualTo("localUserId", friendId)
+                                        .limit(1)
+                                        .get()
+                                ).documents.firstOrNull()
+                            }.getOrNull()
+                            val remoteFriendDoc = remoteFriendByLocalId ?: runCatching {
+                                Tasks.await(firestore.collection("users").document(friendId).get())
+                            }.getOrNull()?.takeIf { it.exists() }
+                            remoteFriendDoc?.let { mapFirestoreUserToLocalUser(it, friendId) }
                         }
                     } else emptyList()
                     val myTickets = if (currentUser != null) {
@@ -686,7 +662,7 @@ class MainActivity : ComponentActivity() {
                                                 .set(
                                                     mapOf(
                                                         "firebaseUid" to firebaseUid,
-                                                        "localUserId" to localUserId,
+                                                        "localUserId" to localUserId.toString(),
                                                         "email" to normalizedEmail,
                                                         "displayName" to normalizedDisplayName,
                                                         "bio" to normalizedBio,
@@ -702,11 +678,11 @@ class MainActivity : ComponentActivity() {
                                         // Firestore profile doc is best effort; auth is the source of truth.
                                     }
 
-                                    val existing = app.userRepository.getUserById(localUserId)
+                                    val existing = app.userRepository.getUserById(localUserId.toString())
                                     if (existing == null) {
                                         app.userRepository.addUser(
                                             User(
-                                                id = localUserId,
+                                                id = localUserId.toString(),
                                                 email = normalizedEmail,
                                                 passwordHash = "firebase_auth",
                                                 displayName = normalizedDisplayName,
@@ -729,7 +705,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                     }
-                                    AuthResult.Success(localUserId)
+                                    AuthResult.Success(localUserId.toString())
                                 } catch (e: FirebaseAuthUserCollisionException) {
                                     AuthResult.Error("Email already in use.")
                                 } catch (e: FirebaseAuthWeakPasswordException) {
@@ -776,11 +752,11 @@ class MainActivity : ComponentActivity() {
                                     val firestoreIsPrivate = userDoc?.getBoolean("isPrivate") ?: false
                                     val firestoreUserType = userDoc?.getString("userType") ?: "standard"
                                     val firestoreEmail = userDoc?.getString("email") ?: normalizedEmail
-                                    val existing = app.userRepository.getUserById(localUserId)
+                                    val existing = app.userRepository.getUserById(localUserId.toString())
                                     if (existing == null) {
                                         app.userRepository.addUser(
                                             User(
-                                                id = localUserId,
+                                                id = localUserId.toString(),
                                                 email = firestoreEmail,
                                                 passwordHash = "firebase_auth",
                                                 displayName = firestoreDisplayName,
@@ -805,7 +781,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                     }
-                                    AuthResult.Success(localUserId)
+                                    AuthResult.Success(localUserId.toString())
                                 } catch (e: FirebaseAuthInvalidUserException) {
                                     val message = when (e.errorCode) {
                                         "ERROR_USER_NOT_FOUND" -> "No account found for that email."

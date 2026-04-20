@@ -29,7 +29,7 @@ import com.yourapp.model.*
         Notification::class,
         Report::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

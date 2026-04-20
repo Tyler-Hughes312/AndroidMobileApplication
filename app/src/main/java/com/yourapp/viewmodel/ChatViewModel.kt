@@ -18,10 +18,7 @@ import com.yourapp.database.NightlifeApplication
 import com.yourapp.model.ChatMessage
 import com.yourapp.model.ChatParticipant
 import com.yourapp.model.ChatThread
-import com.yourapp.model.Friendship
 import com.yourapp.model.User
-import com.yourapp.repository.FriendshipRepository
-import com.yourapp.repository.UserRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,9 +30,7 @@ import kotlinx.coroutines.withContext
 data class ChatThreadWithOther(val thread: ChatThread, val otherParticipants: List<User>)
 
 class ChatViewModel(
-    private val firestore: FirebaseFirestore,
-    private val friendshipRepository: FriendshipRepository,
-    private val userRepository: UserRepository
+    private val firestore: FirebaseFirestore
 ) : ViewModel() {
 
     private val _threads = MutableStateFlow<List<ChatThreadWithOther>>(emptyList())
@@ -68,17 +63,23 @@ class ChatViewModel(
 
     private val threadDocIdByLocalId = mutableMapOf<Long, String>()
     private var currentSelectedThreadDocId: String? = null
+    private val userMemoryCache = mutableMapOf<String, User>()
 
     fun loadThreads(userId: String) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val snapshots = Tasks.await(
-                    firestore.collection("chat_threads")
-                        .whereArrayContains("participantIds", userId)
-                        .get()
-                )
+                val selfIds = resolveUserIdentityCandidates(userId)
+                val snapshots = selfIds.flatMap { identity ->
+                    runCatching {
+                        Tasks.await(
+                            firestore.collection("chat_threads")
+                                .whereArrayContains("participantIds", identity)
+                                .get()
+                        ).documents
+                    }.getOrDefault(emptyList())
+                }.distinctBy { it.id }
 
-                snapshots.documents.mapNotNull { doc ->
+                snapshots.mapNotNull { doc ->
                     val participantIds = (doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
                     val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
                     val updatedAt = doc.getLong("updatedAt")
@@ -86,7 +87,7 @@ class ChatViewModel(
                     threadDocIdByLocalId[localThreadId] = doc.id
 
                     val otherParticipants = participantIds
-                        .filter { it != userId }
+                        .filter { !selfIds.contains(it) }
                         .mapNotNull { participantId ->
                             val user = fetchAndCacheUserById(participantId)
                             user
@@ -107,13 +108,21 @@ class ChatViewModel(
         viewModelScope.launch {
             val localId = withContext(Dispatchers.IO) {
                 val now = System.currentTimeMillis()
-                val existing = Tasks.await(
-                    firestore.collection("chat_threads")
-                        .whereArrayContains("participantIds", userId1)
-                        .get()
-                ).documents.firstOrNull { doc ->
+                val user1Ids = resolveUserIdentityCandidates(userId1)
+                val user2Ids = resolveUserIdentityCandidates(userId2)
+                val existing = user1Ids.flatMap { identity ->
+                    runCatching {
+                        Tasks.await(
+                            firestore.collection("chat_threads")
+                                .whereArrayContains("participantIds", identity)
+                                .get()
+                        ).documents
+                    }.getOrDefault(emptyList())
+                }.distinctBy { it.id }.firstOrNull { doc ->
                     val participants = (doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-                    participants.size == 2 && participants.contains(userId2)
+                    participants.size == 2 &&
+                        participants.any { user1Ids.contains(it) } &&
+                        participants.any { user2Ids.contains(it) }
                 }
 
                 val threadDocId = if (existing != null) {
@@ -238,12 +247,15 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             val ids = withContext(Dispatchers.IO) {
-                val docs = Tasks.await(
-                    firestore.collection("friendships")
-                        .whereEqualTo("userId", currentUserId)
-                        .get()
-                )
-                docs.documents.mapNotNull { it.getString("friendId") }.toSet()
+                resolveUserIdentityCandidates(currentUserId).flatMap { identity ->
+                    runCatching {
+                        Tasks.await(
+                            firestore.collection("friendships")
+                                .whereEqualTo("userId", identity)
+                                .get()
+                        ).documents.mapNotNull { it.getString("friendId") }
+                    }.getOrDefault(emptyList())
+                }.toSet()
             }
             _friendIds.value = ids
         }
@@ -265,13 +277,6 @@ class ChatViewModel(
                                 "createdAt" to now
                             )
                         )
-                )
-                friendshipRepository.add(
-                    Friendship(
-                        userId = currentUserId,
-                        friendId = friendUserId,
-                        createdAt = now
-                    )
                 )
             }
             loadFriendIds(currentUserId)
@@ -516,8 +521,7 @@ class ChatViewModel(
     }
 
     private suspend fun fetchAndCacheUserById(userId: String): User? {
-        val local = userRepository.getUserById(userId)
-        if (local != null) return local
+        userMemoryCache[userId]?.let { return it }
 
         val firebaseDoc = runCatching {
             Tasks.await(firestore.collection("users").document(userId).get())
@@ -552,19 +556,41 @@ class ChatViewModel(
         return mapped
     }
 
+    private suspend fun resolveUserIdentityCandidates(userId: String): Set<String> {
+        val ids = mutableSetOf(userId)
+        val directDoc = runCatching {
+            Tasks.await(firestore.collection("users").document(userId).get(Source.SERVER))
+        }.getOrNull()
+        val localFromDirect = directDoc?.getString("localUserId")
+        if (!localFromDirect.isNullOrBlank()) ids += localFromDirect
+
+        val byLocal = runCatching {
+            Tasks.await(
+                firestore.collection("users")
+                    .whereEqualTo("localUserId", userId)
+                    .limit(1)
+                    .get(Source.SERVER)
+            ).documents.firstOrNull()
+        }.getOrNull()
+        if (byLocal != null) {
+            ids += byLocal.id
+            byLocal.getString("localUserId")?.let { ids += it }
+        }
+        return ids
+    }
+
     private suspend fun cacheUser(user: User) {
-        val existing = userRepository.getUserByEmail(user.email)
-        if (existing == null) {
-            userRepository.addUser(user)
-        } else {
-            userRepository.updateUser(
-                existing.copy(
-                    displayName = user.displayName ?: existing.displayName,
-                    bio = user.bio ?: existing.bio,
-                    avatarUrl = user.avatarUrl ?: existing.avatarUrl,
-                    updatedAt = user.updatedAt ?: System.currentTimeMillis()
-                )
-            )
+        userMemoryCache[user.id] = user
+        val firebaseUidDoc = runCatching {
+            Tasks.await(
+                firestore.collection("users")
+                    .whereEqualTo("localUserId", user.id)
+                    .limit(1)
+                    .get(Source.SERVER)
+            ).documents.firstOrNull()
+        }.getOrNull()
+        if (firebaseUidDoc != null) {
+            userMemoryCache[firebaseUidDoc.id] = user
         }
     }
 
@@ -577,12 +603,11 @@ class ChatViewModel(
 class ChatViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        val app = application as? NightlifeApplication
-            ?: throw IllegalArgumentException("Application must be NightlifeApplication")
+        if (application !is NightlifeApplication) {
+            throw IllegalArgumentException("Application must be NightlifeApplication")
+        }
         return ChatViewModel(
-            FirebaseFirestore.getInstance(),
-            app.friendshipRepository,
-            app.userRepository
+            FirebaseFirestore.getInstance()
         ) as T
     }
 }

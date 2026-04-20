@@ -35,22 +35,19 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
             ticketListingDao.insert(remote)
             return remote
         }
-        return ticketListingDao.getById(id)
+        return null
     }
 
     suspend fun getAll(): List<TicketListing> {
-        val remote = syncFromFirebase()
-        return if (remote.isNotEmpty()) remote else ticketListingDao.getAll()
+        return syncFromFirebase()
     }
 
     suspend fun getActiveListings(): List<TicketListing> {
-        val remote = syncFromFirebase().filter { it.verificationStatus == VerificationStatuses.ACTIVE }
-        return if (remote.isNotEmpty()) remote else ticketListingDao.getByVerificationStatus(VerificationStatuses.ACTIVE)
+        return syncFromFirebase().filter { it.verificationStatus == VerificationStatuses.ACTIVE }
     }
 
     suspend fun getByBuyerUserId(buyerUserId: String): List<TicketListing> {
-        val remote = syncFromFirebase().filter { it.buyerUserId == buyerUserId }
-        return if (remote.isNotEmpty()) remote else ticketListingDao.getByBuyerUserId(buyerUserId)
+        return syncFromFirebase().filter { it.buyerUserId == buyerUserId }
     }
 
     suspend fun getBySellerId(sellerId: String): List<TicketListing> {
@@ -63,7 +60,7 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
         }.getOrDefault(emptyList())
         val mapped = docs.mapNotNull { mapListingDoc(it) }.sortedByDescending { it.createdAt }
         mapped.forEach { ticketListingDao.insert(it) }
-        return if (mapped.isNotEmpty()) mapped else ticketListingDao.getBySellerId(sellerId)
+        return mapped
     }
 
     suspend fun add(ticketListing: TicketListing) {
