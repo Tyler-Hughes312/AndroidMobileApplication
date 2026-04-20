@@ -547,8 +547,7 @@ class MainActivity : ComponentActivity() {
         val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
         val updatedAt = doc.getLong("updatedAt")
         return User(
-            id = runCatching { UUID.fromString(localUserId) }
-                .getOrElse { UUID.nameUUIDFromBytes(localUserId.toByteArray()) },
+            id = localUserId,
             email = email,
             passwordHash = "firebase_auth",
             displayName = displayName,
@@ -684,7 +683,7 @@ class MainActivity : ComponentActivity() {
                                                 .set(
                                                     mapOf(
                                                         "firebaseUid" to firebaseUid,
-                                                        "localUserId" to localUserId.toString(),
+                                                        "localUserId" to localUserId,
                                                         "email" to normalizedEmail,
                                                         "displayName" to normalizedDisplayName,
                                                         "bio" to normalizedBio,
@@ -700,7 +699,7 @@ class MainActivity : ComponentActivity() {
                                         // Firestore profile doc is best effort; auth is the source of truth.
                                     }
 
-                                    val existing = app.userRepository.getUserById(localUserId.toString())
+                                    val existing = app.userRepository.getUserById(localUserId)
                                     if (existing == null) {
                                         app.userRepository.addUser(
                                             User(
@@ -727,7 +726,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                     }
-                                    AuthResult.Success(localUserId.toString())
+                                    AuthResult.Success(localUserId)
                                 } catch (e: FirebaseAuthUserCollisionException) {
                                     AuthResult.Error("Email already in use.")
                                 } catch (e: FirebaseAuthWeakPasswordException) {
@@ -774,7 +773,7 @@ class MainActivity : ComponentActivity() {
                                     val firestoreIsPrivate = userDoc?.getBoolean("isPrivate") ?: false
                                     val firestoreUserType = userDoc?.getString("userType") ?: "standard"
                                     val firestoreEmail = userDoc?.getString("email") ?: normalizedEmail
-                                    val existing = app.userRepository.getUserById(localUserId.toString())
+                                    val existing = app.userRepository.getUserById(localUserId)
                                     if (existing == null) {
                                         app.userRepository.addUser(
                                             User(
@@ -803,7 +802,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                     }
-                                    AuthResult.Success(localUserId.toString())
+                                    AuthResult.Success(localUserId)
                                 } catch (e: Exception) {
                                     AuthResult.Error("Invalid email or password.")
                                 }
@@ -854,8 +853,8 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) { }
     }
 
-    private fun uuidFromFirebaseUid(firebaseUid: String): UUID {
-        return UUID.nameUUIDFromBytes(firebaseUid.toByteArray())
+    private fun uuidFromFirebaseUid(firebaseUid: String): String {
+        return UUID.nameUUIDFromBytes(firebaseUid.toByteArray()).toString()
     }
 
     private sealed interface AuthResult {

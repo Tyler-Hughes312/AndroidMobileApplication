@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 /** UI model: a thread plus the other participant(s) for list display. 1:1 = one user, group = multiple. */
 data class ChatThreadWithOther(val thread: ChatThread, val otherParticipants: List<User>)
@@ -90,7 +89,7 @@ class ChatViewModel(
                         .filter { it != userId }
                         .mapNotNull { participantId ->
                             val user = fetchAndCacheUserById(participantId)
-                            user?.let { it.copy(id = uuidFromUserStringId(participantId)) }
+                            user
                         }
 
                     ChatThreadWithOther(
@@ -192,7 +191,7 @@ class ChatViewModel(
                         val bio = doc.getString("bio")
                         val avatarUrl = doc.getString("avatarUrl")
                         val user = User(
-                            id = uuidFromUserStringId(userIdString),
+                            id = userIdString,
                             email = email,
                             passwordHash = "firebase_auth",
                             displayName = displayName,
@@ -516,11 +515,6 @@ class ChatViewModel(
         return rawId.hashCode().toLong() and 0x7fffffff
     }
 
-    private fun uuidFromUserStringId(userId: String): UUID {
-        return runCatching { UUID.fromString(userId) }
-            .getOrElse { UUID.nameUUIDFromBytes(userId.toByteArray()) }
-    }
-
     private suspend fun fetchAndCacheUserById(userId: String): User? {
         val local = userRepository.getUserById(userId)
         if (local != null) return local
@@ -543,7 +537,7 @@ class ChatViewModel(
 
         if (!resolvedDoc.exists()) return null
         val mapped = User(
-            id = uuidFromUserStringId(resolvedDoc.getString("localUserId") ?: userId),
+            id = resolvedDoc.getString("localUserId") ?: userId,
             email = resolvedDoc.getString("email") ?: return null,
             passwordHash = "firebase_auth",
             displayName = resolvedDoc.getString("displayName"),

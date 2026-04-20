@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -56,6 +56,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberCameraPositionState
 import com.yourapp.model.Bar
 import com.yourapp.model.Friend
 
@@ -75,6 +83,13 @@ fun NightLifeHomeScreen(
     onOpenSettings: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf(0) }
+    
+    // Broadway Nashville coordinates
+    val defaultLocation = LatLng(36.1612, -86.7775)
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(defaultLocation, 14f)
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -193,14 +208,40 @@ fun NightLifeHomeScreen(
 
             // Explore Map Card
             Card(
-                onClick = onNavigateToMap,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp)
                     .padding(horizontal = 16.dp)
             ) {
-                Box(modifier = Modifier.fillMaxSize().background(Color(0xFFE2E8F0))) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    GoogleMap(
+                        modifier = Modifier.fillMaxSize(),
+                        cameraPositionState = cameraPositionState,
+                        uiSettings = MapUiSettings(
+                            zoomControlsEnabled = false,
+                            scrollGesturesEnabled = false,
+                            zoomGesturesEnabled = false,
+                            tiltGesturesEnabled = false,
+                            rotationGesturesEnabled = false
+                        )
+                    ) {
+                        // Nashville pin on the mini-map
+                        Marker(
+                            state = MarkerState(position = defaultLocation),
+                            title = "Nashville Broadway",
+                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+                        )
+                    }
+                    
+                    // Transparent overlay to capture click events reliably
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { onNavigateToMap() }
+                    )
+
+                    // "You are here" label box
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -211,18 +252,9 @@ fun NightLifeHomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Place, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("You are here", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1E293B))
+                            Text("Broadway, Nashville", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1E293B))
                         }
                     }
-                    // Floating Map Pin
-                    Icon(Icons.Filled.Place, contentDescription = null, tint = Color.White,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .align(Alignment.TopStart)
-                            .offset(x = 60.dp, y = 60.dp)
-                            .background(Color(0xFF7C3AED), CircleShape)
-                            .padding(4.dp)
-                    )
                 }
             }
 
