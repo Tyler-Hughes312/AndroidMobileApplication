@@ -8,8 +8,21 @@ interface ChatThreadDao {
     @Query("SELECT * FROM chat_threads WHERE id = :id")
     suspend fun getById(id: Long): ChatThread?
 
-    @Query("SELECT * FROM chat_threads JOIN chat_participants ON chat_threads.id = chat_participants.threadId WHERE chat_participants.userId = :id1 AND chat_participants.userId = :id2")
-    suspend fun getByParticipants(id1: Long, id2: Long): ChatThread?
+    @Query(
+        """
+        SELECT chat_threads.* FROM chat_threads
+        WHERE EXISTS (
+            SELECT 1 FROM chat_participants cp1
+            WHERE cp1.threadId = chat_threads.id AND cp1.userId = :id1
+        )
+        AND EXISTS (
+            SELECT 1 FROM chat_participants cp2
+            WHERE cp2.threadId = chat_threads.id AND cp2.userId = :id2
+        )
+        LIMIT 1
+        """
+    )
+    suspend fun getByParticipants(id1: String, id2: String): ChatThread?
 
     @Query("SELECT * FROM chat_threads")
     suspend fun getAll(): List<ChatThread>

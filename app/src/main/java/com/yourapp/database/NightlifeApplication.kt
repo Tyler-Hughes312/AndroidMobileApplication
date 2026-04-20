@@ -10,7 +10,10 @@ package com.yourapp.database
 import android.app.Application
 import android.util.Log
 import androidx.room.Room
+import com.google.android.libraries.places.api.Places
+import com.google.android.libraries.places.api.net.PlacesClient
 import com.yourapp.repository.*
+import android.content.pm.PackageManager
 
 class NightlifeApplication : Application() {
 
@@ -23,14 +26,31 @@ class NightlifeApplication : Application() {
             .build()
     }
 
+    lateinit var placesClient: PlacesClient
+
     override fun onCreate() {
         super.onCreate()
         val dbPath = applicationContext.getDatabasePath("nightlife_db").absolutePath
         Log.i("NightlifeApp", "Database file: $dbPath")
+
+        // Initialize Places SDK
+        val apiKey = applicationContext.packageManager
+            .getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+            .metaData.getString("com.google.android.geo.API_KEY") ?: ""
+        
+        if (apiKey.isNotEmpty() && apiKey != "YOUR_API_KEY_HERE") {
+            Places.initialize(applicationContext, apiKey)
+            placesClient = Places.createClient(this)
+        }
     }
 
     val userRepository: UserRepository by lazy { UserRepository(database.userDao()) }
-    val venueRepository: VenueRepository by lazy { VenueRepository(database.venueDao()) }
+    val venueRepository: VenueRepository by lazy { 
+        VenueRepository(
+            database.venueDao(), 
+            if (::placesClient.isInitialized) placesClient else null
+        ) 
+    }
     val friendshipRepository: FriendshipRepository by lazy { FriendshipRepository(database.friendshipDao()) }
     val friendRequestRepository: FriendRequestRepository by lazy { FriendRequestRepository(database.friendRequestDao()) }
     val activityRepository: ActivityRepository by lazy { ActivityRepository(database.activityDao()) }

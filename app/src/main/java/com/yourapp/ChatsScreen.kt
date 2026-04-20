@@ -48,7 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateSetOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -239,7 +239,7 @@ private fun NewChatSheet(
     var friendSearchQuery by remember { mutableStateOf("") }
     val searchedUsers by viewModel.searchedUsers.collectAsState(initial = emptyList())
     val friendIds by viewModel.friendIds.collectAsState(initial = emptySet())
-    val selectedFriends = remember { mutableStateSetOf<User>() }
+    val selectedFriends = remember { mutableStateListOf<User>() }
 
     LaunchedEffect(currentUserId) {
         currentUserId?.let { uid ->
@@ -290,7 +290,7 @@ private fun NewChatSheet(
                     val user = searchedUsers[i]
                     val name = user.displayName ?: user.email.substringBefore("@")
                     val isSelected = user in selectedFriends
-                    val isFriend = friendIds.contains(user.id.toString())
+                    val isFriend = friendIds.contains(user.id)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -313,7 +313,7 @@ private fun NewChatSheet(
                                     text = "Add",
                                     modifier = Modifier
                                         .padding(end = 8.dp)
-                                        .clickable { viewModel.addFriend(uid, user.id.toString()) },
+                                        .clickable { viewModel.addFriend(uid, user.id) },
                                     color = Color(0xFF7C3AED),
                                     fontSize = 12.sp
                                 )
@@ -338,7 +338,7 @@ private fun NewChatSheet(
                 count == 1 -> Button(
                     onClick = {
                         currentUserId?.let { uid ->
-                            viewModel.createThread(uid, selectedFriends.first().id.toString())
+                            viewModel.createThread(uid, selectedFriends.first().id)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -346,7 +346,7 @@ private fun NewChatSheet(
                 else -> Button(
                     onClick = {
                         currentUserId?.let { uid ->
-                            viewModel.createGroupThread(uid, selectedFriends.map { it.id.toString() })
+                            viewModel.createGroupThread(uid, selectedFriends.map { it.id })
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -363,7 +363,7 @@ private fun ChatThreadRow(
     onOpenUserProfile: (String) -> Unit
 ) {
     val profileUserId = if (item.otherParticipants.size == 1) {
-        item.otherParticipants[0].id.toString()
+        item.otherParticipants[0].id
     } else {
         null
     }
