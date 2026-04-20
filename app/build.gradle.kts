@@ -3,7 +3,6 @@
 // Prompt: "Connect to SQLite database... MVVM" → Room runtime, ktx, compiler; KSP plugin.
 // Prompt: "implement the following tables" → RecyclerView, ConstraintLayout, AppCompat, Material (for XML/Compose).
 // Prompt: "i deleted the example folder... configure in yourapp" → namespace = "com.yourapp", applicationId = "com.yourapp".
-// Prompt: "Cannot locate tasks that match ':app:testClasses' as task 'testClasses' not found" → Register testClasses to compile unit tests (Android plugin does not add it; Java plugin does).
 
 plugins {
     alias(libs.plugins.android.application)
@@ -88,9 +87,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
-// Android plugin does not create testClasses (Java plugin does). Add it so Run Configurations or scripts that run :app:testClasses succeed.
 tasks.register("testClasses") {
     dependsOn("compileDebugUnitTestKotlin")
     group = "verification"
-    description = "Compiles unit test sources (alias for compileDebugUnitTestKotlin). Use testDebugUnitTest to run tests."
+    description = "Compiles unit test sources."
 }
