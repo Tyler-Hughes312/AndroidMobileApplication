@@ -45,7 +45,10 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.storage.FirebaseStorage
@@ -643,12 +646,12 @@ class MainActivity : ComponentActivity() {
             Button(
                 onClick = {
                     val normalizedEmail = email.trim().lowercase()
-                    val normalizedPassword = password.trim()
-                    if (normalizedEmail.isBlank() || normalizedPassword.isBlank()) {
+                    val typedPassword = password
+                    if (normalizedEmail.isBlank() || typedPassword.isBlank()) {
                         error = "Email and password are required."
                         return@Button
                     }
-                    if (normalizedPassword.length < 6) {
+                    if (typedPassword.length < 6) {
                         error = "Password must be at least 6 characters."
                         return@Button
                     }
@@ -659,7 +662,7 @@ class MainActivity : ComponentActivity() {
                                     Tasks.await(
                                         firebaseAuth.createUserWithEmailAndPassword(
                                             normalizedEmail,
-                                            normalizedPassword
+                                            typedPassword
                                         )
                                     )
                                     val firebaseUid = firebaseAuth.currentUser?.uid
@@ -751,7 +754,7 @@ class MainActivity : ComponentActivity() {
                                     Tasks.await(
                                         firebaseAuth.signInWithEmailAndPassword(
                                             normalizedEmail,
-                                            normalizedPassword
+                                            typedPassword
                                         )
                                     )
                                     val firebaseUid = firebaseAuth.currentUser?.uid
@@ -803,8 +806,19 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     AuthResult.Success(localUserId)
+                                } catch (e: FirebaseAuthInvalidUserException) {
+                                    val message = when (e.errorCode) {
+                                        "ERROR_USER_NOT_FOUND" -> "No account found for that email."
+                                        "ERROR_USER_DISABLED" -> "This account is disabled."
+                                        else -> "Could not sign in to this account."
+                                    }
+                                    AuthResult.Error(message)
+                                } catch (e: FirebaseAuthInvalidCredentialsException) {
+                                    AuthResult.Error("Incorrect email or password.")
+                                } catch (e: FirebaseNetworkException) {
+                                    AuthResult.Error("Network error. Check internet and try again.")
                                 } catch (e: Exception) {
-                                    AuthResult.Error("Invalid email or password.")
+                                    AuthResult.Error(e.message ?: "Sign-in failed.")
                                 }
                             }
                             when (loginResult) {
