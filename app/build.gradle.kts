@@ -36,12 +36,18 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        // Pin Java language level for consistent compiler behavior across machines.
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
     }
+}
+
+kotlin {
+    // Force Gradle/Kotlin to use JDK 17 regardless of local default JDK.
+    jvmToolchain(17)
 }
 
 dependencies {
