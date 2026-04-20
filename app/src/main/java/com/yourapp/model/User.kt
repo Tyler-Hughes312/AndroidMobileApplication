@@ -6,12 +6,11 @@ package com.yourapp.model
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import java.util.UUID
 
 @Entity(tableName = "users")
 data class User(
     @PrimaryKey
-    val id: UUID,
+    val id: String,
     val email: String,
     val passwordHash: String,
     val displayName: String? = null,

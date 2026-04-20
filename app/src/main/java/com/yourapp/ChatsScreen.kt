@@ -48,7 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateSetOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -236,7 +236,7 @@ private fun NewChatSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var friendSearchQuery by remember { mutableStateOf("") }
-    val selectedFriends = remember { mutableStateSetOf<User>() }
+    val selectedFriends = remember { mutableStateListOf<User>() }
 
     val filteredFriends = remember(friends, friendSearchQuery) {
         val q = friendSearchQuery.trim().lowercase()

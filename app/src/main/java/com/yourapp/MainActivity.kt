@@ -12,6 +12,7 @@ package com.yourapp
 //   3) Add a short MainActivity comment describing profile navigation + sample profile posts for this backend plan.
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -35,14 +36,12 @@ import com.yourapp.model.ProfilePost
 import com.yourapp.model.TicketListing
 import com.yourapp.model.User
 import com.yourapp.model.Venue
-import com.yourapp.repository.UserRepository
 import com.yourapp.ui.theme.AndroidNightlifeAppTheme
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
-    // Profile backend plan: profile tab can route to followers/following/post detail sub-screens.
     private sealed interface ProfileSubScreen {
         data object None : ProfileSubScreen
         data object Followers : ProfileSubScreen
@@ -52,9 +51,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        runBlocking(Dispatchers.IO) {
+        
+        // FIX: Seeding on a background thread to prevent ANR and "broken channel" errors.
+        lifecycleScope.launch(Dispatchers.IO) {
             clearAndInsertSampleData()
         }
+
         setContent {
             AndroidNightlifeAppTheme(dynamicColor = false) {
                 AppDataProvider {
@@ -64,7 +66,7 @@ class MainActivity : ComponentActivity() {
                             id = i,
                             name = v.name,
                             imageRes = R.drawable.map_placeholder,
-                            rating = 0.0,
+                            rating = v.rating ?: 0.0,
                             distance = v.address ?: "",
                             tags = listOf(v.type),
                             status = ""
@@ -77,8 +79,6 @@ class MainActivity : ComponentActivity() {
                             avatarRes = R.drawable.ic_avatar_placeholder
                         )
                     }
-                    val bars = barsFromDb
-                    val friends = friendsFromDb
                     val currentUserId = appData.currentUser?.id?.toString()
 
                     var currentPage by remember { mutableStateOf(0) }
@@ -93,8 +93,8 @@ class MainActivity : ComponentActivity() {
                             NightLifeFriendsFeedScreen(onBack = { showFriendsFeed = false })
                         } else {
                             NightLifeHomeScreen(
-                                mockBars = bars,
-                                mockFriends = friends,
+                                mockBars = barsFromDb,
+                                mockFriends = friendsFromDb,
                                 mapImageRes = R.drawable.map_placeholder,
                                 currentPage = currentPage,
                                 onNavigateToHome = { },
@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
                         if (selectedChatThreadId == null) {
                             NightLifeChatScreen(
                                 currentUserId = currentUserId,
-                                mockFriends = friends,
+                                mockFriends = friendsFromDb,
                                 friendsForNewChat = appData.friends,
                                 currentPage = currentPage,
                                 onOpenChat = { selectedChatThreadId = it },
@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
                         currentUserId = currentUserId,
                         ticketListings = appData.ticketListings,
                         myTickets = appData.myTickets,
-                        mockFriends = friends,
+                        mockFriends = friendsFromDb,
                         currentPage = currentPage,
                         onNavigateToHome = { currentPage = 0 },
                         onNavigateToChats = { currentPage = 1 },
@@ -176,7 +176,7 @@ class MainActivity : ComponentActivity() {
                     )
                     4 -> when (val subScreen = selectedProfileSubScreen) {
                         ProfileSubScreen.None -> NightLifeProfileScreen(
-                            mockFriends = friends,
+                            mockFriends = friendsFromDb,
                             profileUserId = selectedProfileUserId,
                             currentUserId = currentUserId,
                             currentPage = currentPage,
@@ -299,10 +299,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Loads user, venues, and friends from the database and provides them via LocalAppData
-     * so any child composable can read with: LocalAppData.current
-     */
     @Composable
     private fun AppDataProvider(content: @Composable () -> Unit) {
         var appData by remember { mutableStateOf(AppData.empty) }
@@ -311,9 +307,13 @@ class MainActivity : ComponentActivity() {
             withContext(Dispatchers.IO) {
                 val app = context.applicationContext as? NightlifeApplication ?: return@withContext
                 try {
+                    Log.i("MainActivity", "AppDataProvider: Loading Nashville data...")
                     val users = app.userRepository.getAllUsers()
                     val currentUser = users.firstOrNull()
-                    val venues = app.venueRepository.getAll()
+                    
+                    // Nashville Broadway
+                    val venues = app.venueRepository.getNearbyVenues(36.1612, -86.7775)
+                    
                     val ticketListings = app.ticketListingRepository.getAll()
                     val friends = if (currentUser != null) {
                         app.friendshipRepository.getByUserId(currentUser.id.toString())
@@ -334,16 +334,14 @@ class MainActivity : ComponentActivity() {
                         ticketListings = ticketListings,
                         myTickets = myTickets
                     )
-                } catch (_: Exception) { }
+                } catch (e: Exception) {
+                    Log.e("MainActivity", "AppDataProvider error", e)
+                }
             }
         }
         androidx.compose.runtime.CompositionLocalProvider(LocalAppData provides appData, content = content)
     }
 
-    /**
-     * Clears users, venues, and friendships then inserts sample data.
-     * Runs on IO before setContent so the DB is ready when the UI loads.
-     */
     private suspend fun clearAndInsertSampleData() {
         val app = application as? NightlifeApplication ?: return
         try {
@@ -355,7 +353,7 @@ class MainActivity : ComponentActivity() {
 
             val now = System.currentTimeMillis()
             val userRepo = app.userRepository
-            val sampleUserId = UUID.randomUUID()
+            val sampleUserId = UUID.randomUUID().toString()
             userRepo.addUser(
                 User(
                     id = sampleUserId,
@@ -368,7 +366,7 @@ class MainActivity : ComponentActivity() {
                     updatedAt = now
                 )
             )
-            val friendUserId = UUID.randomUUID()
+            val friendUserId = UUID.randomUUID().toString()
             userRepo.addUser(
                 User(
                     id = friendUserId,
@@ -381,69 +379,28 @@ class MainActivity : ComponentActivity() {
                     updatedAt = now
                 )
             )
-            // NYC venues
+            // Seed Broadway Nashville
             app.venueRepository.add(
                 Venue(
-                    id = "venue_the_dl",
-                    name = "The DL",
-                    latitude = 40.7202,
-                    longitude = -73.9888,
-                    address = "95 Delancey St, New York, NY 10002",
-                    type = "Club"
-                )
-            )
-            app.venueRepository.add(
-                Venue(
-                    id = "venue_marquee",
-                    name = "Marquee New York",
-                    latitude = 40.7505,
-                    longitude = -74.0044,
-                    address = "289 10th Ave, New York, NY 10001",
-                    type = "Club"
-                )
-            )
-            app.venueRepository.add(
-                Venue(
-                    id = "venue_lavo",
-                    name = "Lavo Nightclub",
-                    latitude = 40.7630,
-                    longitude = -73.9715,
-                    address = "39 E 58th St, New York, NY 10022",
-                    type = "Club"
-                )
-            )
-            app.venueRepository.add(
-                Venue(
-                    id = "venue_webster_hall",
-                    name = "Webster Hall",
-                    latitude = 40.7317,
-                    longitude = -73.9891,
-                    address = "125 E 11th St, New York, NY 10003",
-                    type = "Club"
-                )
-            )
-            app.venueRepository.add(
-                Venue(
-                    id = "venue_night_owl",
-                    name = "The Night Owl",
-                    latitude = 37.7749,
-                    longitude = -122.4194,
-                    address = "123 Main St",
+                    id = "venue_nashville_broadway",
+                    name = "Broadway Center",
+                    latitude = 36.1612,
+                    longitude = -86.7775,
+                    address = "Broadway, Nashville, TN",
                     type = "Bar",
-                    fetchedAtLat = null,
-                    fetchedAtLng = null
+                    lastUpdated = now
                 )
             )
             app.friendshipRepository.add(
                 Friendship(
-                    userId = sampleUserId.toString(),
-                    friendId = friendUserId.toString(),
+                    userId = sampleUserId,
+                    friendId = friendUserId,
                     createdAt = now
                 )
             )
             app.ticketListingRepository.add(
                 TicketListing(
-                    sellerId = friendUserId.toString(),
+                    sellerId = friendUserId,
                     eventId = null,
                     eventName = "Midnight Rooftop Party",
                     venue = "The Night Owl",
@@ -455,7 +412,7 @@ class MainActivity : ComponentActivity() {
             )
             app.ticketListingRepository.add(
                 TicketListing(
-                    sellerId = sampleUserId.toString(),
+                    sellerId = sampleUserId,
                     eventId = null,
                     eventName = "Downtown DJ Night",
                     venue = "Neon District Club",
@@ -467,19 +424,19 @@ class MainActivity : ComponentActivity() {
             )
             app.profilePostRepository.add(
                 ProfilePost(
-                    userId = sampleUserId.toString(),
+                    userId = sampleUserId,
                     caption = "First sample profile post",
                     createdAt = now
                 )
             )
             val sampleProfilePostId = app.profilePostRepository
-                .getByUserId(sampleUserId.toString())
+                .getByUserId(sampleUserId)
                 .firstOrNull()
                 ?.id
             if (sampleProfilePostId != null) {
                 app.photoRepository.add(
                     Photo(
-                        userId = sampleUserId.toString(),
+                        userId = sampleUserId,
                         url = "https://example.com/photos/sample-post-1.jpg",
                         thumbnailUrl = "https://example.com/photos/sample-post-1-thumb.jpg",
                         profilePostId = sampleProfilePostId,
@@ -488,7 +445,7 @@ class MainActivity : ComponentActivity() {
                 )
                 app.photoRepository.add(
                     Photo(
-                        userId = sampleUserId.toString(),
+                        userId = sampleUserId,
                         url = "https://example.com/photos/sample-post-2.jpg",
                         thumbnailUrl = "https://example.com/photos/sample-post-2-thumb.jpg",
                         profilePostId = sampleProfilePostId,
@@ -499,16 +456,16 @@ class MainActivity : ComponentActivity() {
             val thread = ChatThread(createdAt = now, updatedAt = now)
             val threadId = app.chatThreadRepository.add(thread)
             app.chatParticipantRepository.add(
-                ChatParticipant(threadId = threadId, userId = sampleUserId.toString(), joinedAt = now)
+                ChatParticipant(threadId = threadId, userId = sampleUserId, joinedAt = now)
             )
             app.chatParticipantRepository.add(
-                ChatParticipant(threadId = threadId, userId = friendUserId.toString(), joinedAt = now)
+                ChatParticipant(threadId = threadId, userId = friendUserId, joinedAt = now)
             )
             app.chatMessageRepository.add(
                 ChatMessage(
                     threadId = threadId,
-                    senderId = sampleUserId.toString(),
-                    recipientId = friendUserId.toString(),
+                    senderId = sampleUserId,
+                    recipientId = friendUserId,
                     text = "Hey, want to go out tonight?",
                     createdAt = now,
                     readAt = null
@@ -517,8 +474,8 @@ class MainActivity : ComponentActivity() {
             app.chatMessageRepository.add(
                 ChatMessage(
                     threadId = threadId,
-                    senderId = friendUserId.toString(),
-                    recipientId = sampleUserId.toString(),
+                    senderId = friendUserId,
+                    recipientId = sampleUserId,
                     text = "Sure! Where to?",
                     createdAt = now + 1,
                     readAt = null
@@ -527,13 +484,15 @@ class MainActivity : ComponentActivity() {
             app.chatMessageRepository.add(
                 ChatMessage(
                     threadId = threadId,
-                    senderId = sampleUserId.toString(),
-                    recipientId = friendUserId.toString(),
+                    senderId = sampleUserId,
+                    recipientId = friendUserId,
                     text = "The Night Owl?",
                     createdAt = now + 2,
                     readAt = null
                 )
             )
-        } catch (_: Exception) { }
+        } catch (e: Exception) { 
+            Log.e("MainActivity", "clearAndInsertSampleData error", e)
+        }
     }
 }

@@ -30,5 +30,5 @@ interface UserDao {
     suspend fun getUserByEmail(email: String): User?
 
     @Query("DELETE FROM users")
-    suspend fun deleteAll()
+    suspend fun deleteAll(): Int
 }

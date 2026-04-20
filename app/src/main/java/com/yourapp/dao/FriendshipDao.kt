@@ -37,5 +37,5 @@ interface FriendshipDao {
     suspend fun delete(friendship: Friendship)
 
     @Query("DELETE FROM friendships")
-    suspend fun deleteAll()
+    suspend fun deleteAll(): Int
 }

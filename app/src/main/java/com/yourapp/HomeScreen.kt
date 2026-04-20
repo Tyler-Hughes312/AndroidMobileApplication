@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
@@ -82,7 +83,8 @@ fun NightLifeHomeScreen(
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     
-    val defaultLocation = LatLng(37.7749, -122.4194) // San Francisco
+    // Broadway Nashville coordinates
+    val defaultLocation = LatLng(36.1612, -86.7775)
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(defaultLocation, 14f)
     }
@@ -210,7 +212,6 @@ fun NightLifeHomeScreen(
                     .fillMaxWidth()
                     .height(200.dp)
                     .padding(horizontal = 16.dp)
-                    .clickable { onNavigateToMap() }
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     GoogleMap(
@@ -222,17 +223,23 @@ fun NightLifeHomeScreen(
                             zoomGesturesEnabled = false,
                             tiltGesturesEnabled = false,
                             rotationGesturesEnabled = false
-                        ),
-                        onMapClick = { onNavigateToMap() }
+                        )
                     ) {
-                        // User location pin on the home page mini-map
+                        // Nashville pin on the mini-map
                         Marker(
                             state = MarkerState(position = defaultLocation),
-                            title = "You are here",
-                            onClick = { onNavigateToMap(); true }
+                            title = "Nashville Broadway",
+                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
                         )
                     }
                     
+                    // Transparent overlay to capture click events reliably
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { onNavigateToMap() }
+                    )
+
                     // "You are here" label box
                     Box(
                         modifier = Modifier
@@ -244,7 +251,7 @@ fun NightLifeHomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Place, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("You are here", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1E293B))
+                            Text("Broadway, Nashville", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1E293B))
                         }
                     }
                 }
