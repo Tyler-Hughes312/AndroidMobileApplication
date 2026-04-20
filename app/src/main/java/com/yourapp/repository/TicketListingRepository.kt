@@ -8,7 +8,15 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import com.yourapp.dao.TicketListingDao
+import com.yourapp.model.PaymentStatuses
+import com.yourapp.model.PayoutStatuses
 import com.yourapp.model.TicketListing
+import com.yourapp.model.VerificationStatuses
+import com.yourapp.model.approveListing as approveListingTransition
+import com.yourapp.model.markBuyerConfirmed as markBuyerConfirmedTransition
+import com.yourapp.model.markListingPaidHeld as markPaidHeldTransition
+import com.yourapp.model.markPayoutReleased as markPayoutReleasedTransition
+import com.yourapp.model.rejectListing as rejectListingTransition
 
 class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
     private val firestore by lazy { FirebaseFirestore.getInstance() }
@@ -33,6 +41,16 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
     suspend fun getAll(): List<TicketListing> {
         val remote = syncFromFirebase()
         return if (remote.isNotEmpty()) remote else ticketListingDao.getAll()
+    }
+
+    suspend fun getActiveListings(): List<TicketListing> {
+        val remote = syncFromFirebase().filter { it.verificationStatus == VerificationStatuses.ACTIVE }
+        return if (remote.isNotEmpty()) remote else ticketListingDao.getByVerificationStatus(VerificationStatuses.ACTIVE)
+    }
+
+    suspend fun getByBuyerUserId(buyerUserId: String): List<TicketListing> {
+        val remote = syncFromFirebase().filter { it.buyerUserId == buyerUserId }
+        return if (remote.isNotEmpty()) remote else ticketListingDao.getByBuyerUserId(buyerUserId)
     }
 
     suspend fun getBySellerId(sellerId: String): List<TicketListing> {
@@ -70,7 +88,20 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
                         "price" to resolvedListing.price,
                         "qtyAvailable" to resolvedListing.qtyAvailable,
                         "createdAt" to resolvedListing.createdAt,
-                        "updatedAt" to resolvedListing.updatedAt
+                        "updatedAt" to resolvedListing.updatedAt,
+                        "ticketType" to resolvedListing.ticketType,
+                        "verificationStatus" to resolvedListing.verificationStatus,
+                        "verificationProofUrl" to resolvedListing.verificationProofUrl,
+                        "verificationNotes" to resolvedListing.verificationNotes,
+                        "paymentStatus" to resolvedListing.paymentStatus,
+                        "payoutStatus" to resolvedListing.payoutStatus,
+                        "buyerUserId" to resolvedListing.buyerUserId,
+                        "buyerConfirmedAt" to resolvedListing.buyerConfirmedAt,
+                        "paymentIntentId" to resolvedListing.paymentIntentId,
+                        "chargeId" to resolvedListing.chargeId,
+                        "payoutReference" to resolvedListing.payoutReference,
+                        "reviewedBy" to resolvedListing.reviewedBy,
+                        "reviewedAt" to resolvedListing.reviewedAt
                     )
                 )
             )
@@ -80,6 +111,36 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
 
     suspend fun update(ticketListing: TicketListing) {
         add(ticketListing)
+    }
+
+    suspend fun approveListing(listingId: Long, reviewerId: String) {
+        val listing = getById(listingId) ?: return
+        val now = System.currentTimeMillis()
+        update(approveListingTransition(listing, reviewerId, now))
+    }
+
+    suspend fun rejectListing(listingId: Long, reviewerId: String, notes: String) {
+        val listing = getById(listingId) ?: return
+        val now = System.currentTimeMillis()
+        update(rejectListingTransition(listing, reviewerId, notes, now))
+    }
+
+    suspend fun markPaidHeld(listingId: Long, buyerUserId: String, paymentIntentId: String, chargeId: String?) {
+        val listing = getById(listingId) ?: return
+        val now = System.currentTimeMillis()
+        update(markPaidHeldTransition(listing, buyerUserId, paymentIntentId, chargeId, now))
+    }
+
+    suspend fun markBuyerConfirmed(listingId: Long) {
+        val listing = getById(listingId) ?: return
+        val now = System.currentTimeMillis()
+        update(markBuyerConfirmedTransition(listing, now))
+    }
+
+    suspend fun markPayoutReleased(listingId: Long, payoutReference: String?) {
+        val listing = getById(listingId) ?: return
+        val now = System.currentTimeMillis()
+        update(markPayoutReleasedTransition(listing, payoutReference, now))
     }
 
     suspend fun delete(ticketListing: TicketListing) {
@@ -128,7 +189,20 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
             price = price,
             qtyAvailable = qtyAvailable,
             createdAt = createdAt,
-            updatedAt = doc.getLong("updatedAt")
+            updatedAt = doc.getLong("updatedAt"),
+            ticketType = doc.getString("ticketType") ?: "mobile_qr",
+            verificationStatus = doc.getString("verificationStatus") ?: VerificationStatuses.PENDING_REVIEW,
+            verificationProofUrl = doc.getString("verificationProofUrl"),
+            verificationNotes = doc.getString("verificationNotes"),
+            paymentStatus = doc.getString("paymentStatus") ?: PaymentStatuses.UNPAID,
+            payoutStatus = doc.getString("payoutStatus") ?: PayoutStatuses.NOT_READY,
+            buyerUserId = doc.getString("buyerUserId"),
+            buyerConfirmedAt = doc.getLong("buyerConfirmedAt"),
+            paymentIntentId = doc.getString("paymentIntentId"),
+            chargeId = doc.getString("chargeId"),
+            payoutReference = doc.getString("payoutReference"),
+            reviewedBy = doc.getString("reviewedBy"),
+            reviewedAt = doc.getLong("reviewedAt")
         )
     }
 

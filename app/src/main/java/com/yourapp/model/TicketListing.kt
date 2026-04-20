@@ -23,5 +23,18 @@ data class TicketListing(
     val price: Double,
     val qtyAvailable: Int,
     val createdAt: Long,
-    val updatedAt: Long? = null
+    val updatedAt: Long? = null,
+    val ticketType: String = TicketTypes.MOBILE_QR,
+    val verificationStatus: String = VerificationStatuses.PENDING_REVIEW,
+    val verificationProofUrl: String? = null,
+    val verificationNotes: String? = null,
+    val paymentStatus: String = PaymentStatuses.UNPAID,
+    val payoutStatus: String = PayoutStatuses.NOT_READY,
+    val buyerUserId: String? = null,
+    val buyerConfirmedAt: Long? = null,
+    val paymentIntentId: String? = null,
+    val chargeId: String? = null,
+    val payoutReference: String? = null,
+    val reviewedBy: String? = null,
+    val reviewedAt: Long? = null
 )
