@@ -73,9 +73,18 @@ fun BarDetailsBottomSheet(
             links.mapNotNull { link -> app?.photoRepository?.getById(link.photoId) }
         }
     }
+    val taggedPosts by produceState(
+        initialValue = emptyList<com.yourapp.repository.ProfilePostWithCover>(),
+        venue.id
+    ) {
+        value = withContext(Dispatchers.IO) {
+            app?.profilePostRepository?.getPostsWithCoverByTaggedVenueId(venue.id).orEmpty()
+        }
+    }
 
     val matchingTickets = matchingTicketListingsForVenue(appData.ticketListings, venue.name)
     val friendsGoing = friendNamesGoingToVenue(goingUserIds = goingUserIds, friends = appData.friends)
+    val venueTaggedPosts = matchingTaggedPostsForVenue(taggedPosts, venue.id, venue.name)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -144,6 +153,34 @@ fun BarDetailsBottomSheet(
                                 .size(width = 140.dp, height = 100.dp)
                                 .background(Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
                         )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(text = "Tagged posts", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            if (venueTaggedPosts.isEmpty()) {
+                Text("No posts tagged at this venue yet.", color = Color.Gray, fontSize = 13.sp)
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(venueTaggedPosts, key = { it.post.id }) { taggedPost ->
+                        Column(modifier = Modifier.size(width = 160.dp, height = 160.dp)) {
+                            VenuePhotoPreview(
+                                source = taggedPost.coverPhotoUrl,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp)
+                                    .background(Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = taggedPost.post.caption?.takeIf { it.isNotBlank() } ?: "Tagged at ${venue.name}",
+                                fontSize = 12.sp,
+                                color = Color(0xFF334155),
+                                maxLines = 2
+                            )
+                        }
                     }
                 }
             }

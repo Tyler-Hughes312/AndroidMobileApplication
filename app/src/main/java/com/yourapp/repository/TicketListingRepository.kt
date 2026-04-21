@@ -122,10 +122,10 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
         update(rejectListingTransition(listing, reviewerId, notes, now))
     }
 
-    suspend fun markPaidHeld(listingId: Long, buyerUserId: String, paymentIntentId: String, chargeId: String?) {
+    suspend fun markPaidHeld(listingId: Long, buyerUserId: String, paymentReferenceId: String, chargeId: String?) {
         val listing = getById(listingId) ?: return
         val now = System.currentTimeMillis()
-        update(markPaidHeldTransition(listing, buyerUserId, paymentIntentId, chargeId, now))
+        update(markPaidHeldTransition(listing, buyerUserId, paymentReferenceId, chargeId, now))
     }
 
     suspend fun markBuyerConfirmed(listingId: Long) {

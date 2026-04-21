@@ -57,6 +57,7 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import com.yourapp.model.Venue
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import com.yourapp.ui.theme.NightLifeStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,7 +122,7 @@ fun NightLifeMapScreen(
         topBar = {
             TopAppBar(
                 title = { Text("NightLife Map", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
@@ -131,7 +132,7 @@ fun NightLifeMapScreen(
         },
         bottomBar = {
             BottomAppBar(
-                containerColor = Color.White
+                containerColor = NightLifeStyle.Surface
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -142,35 +143,35 @@ fun NightLifeMapScreen(
                         Icon(
                             Icons.Filled.Home,
                             contentDescription = "Home",
-                            tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 0) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToChats ) {
                         Icon(
                             Icons.Filled.Email,
                             contentDescription = "Chats",
-                            tint = if (currentPage == 1) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 1) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToMap) {
                         Icon(
                             imageVector = Icons.Filled.Place,
                             contentDescription = "Map",
-                            tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 2) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToStore) {
                         Icon(
                             Icons.Filled.ShoppingCart,
                             contentDescription = "Store",
-                            tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 3) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToProfile) {
                         Icon(
                             Icons.Filled.Person,
                             contentDescription = "Profile",
-                            tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 4) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                 }
@@ -181,7 +182,7 @@ fun NightLifeMapScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFFF1F5F9))
+                .background(NightLifeStyle.ScreenBackground)
         ) {
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
@@ -281,7 +282,7 @@ fun NightLifeMapScreen(
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = "Open search",
-                                tint = Color(0xFF7C3AED)
+                                tint = NightLifeStyle.Accent
                             )
                             Text(
                                 text = "Search places",

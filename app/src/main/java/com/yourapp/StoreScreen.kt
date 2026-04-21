@@ -5,14 +5,56 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,18 +62,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.verticalScroll
 import com.yourapp.model.Friend
 import com.yourapp.model.PayoutStatuses
-import com.yourapp.model.TicketTypes
 import com.yourapp.model.Ticket
 import com.yourapp.model.TicketListing
+import com.yourapp.model.TicketTypes
 import com.yourapp.model.VerificationStatuses
-import com.yourapp.payment.StripePaymentService
+import com.yourapp.payment.SquarePaymentService
+import com.yourapp.ui.theme.NightLifeStyle
 import com.yourapp.viewmodel.TicketViewModel
 import com.yourapp.viewmodel.TicketViewModelFactory
-import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,8 +104,8 @@ fun NightLifeStoreScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val paymentService = remember { StripePaymentService() }
-    var showPostSheet by remember { mutableStateOf(false) }
+    val paymentService = remember { SquarePaymentService() }
+    var showPostPage by remember { mutableStateOf(false) }
     var rejectNotes by remember { mutableStateOf("") }
 
     LaunchedEffect(currentUserId, ticketListings) {
@@ -73,14 +117,14 @@ fun NightLifeStoreScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Marketplace", fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     TextButton(
                         onClick = {
                             if (currentUserId.isNullOrBlank()) {
                                 scope.launch { snackbarHostState.showSnackbar("Sign in to post tickets.") }
                             } else {
-                                showPostSheet = true
+                                showPostPage = true
                             }
                         }
                     ) {
@@ -93,26 +137,26 @@ fun NightLifeStoreScreen(
             )
         },
         bottomBar = {
-            BottomAppBar(containerColor = Color.White) {
+            BottomAppBar(containerColor = NightLifeStyle.Surface) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onNavigateToHome) {
-                        Icon(Icons.Filled.Home, "Home", tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Home, "Home", tint = if (currentPage == 0) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToChats) {
-                        Icon(Icons.Filled.Email, "Chats", tint = if (currentPage == 1) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Email, "Chats", tint = if (currentPage == 1) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToMap) {
-                        Icon(Icons.Filled.Place, "Map", tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Place, "Map", tint = if (currentPage == 2) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToStore) {
-                        Icon(Icons.Filled.ShoppingCart, "Store", tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.ShoppingCart, "Store", tint = if (currentPage == 3) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToProfile) {
-                        Icon(Icons.Filled.Person, "Profile", tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Person, "Profile", tint = if (currentPage == 4) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                 }
             }
@@ -122,11 +166,11 @@ fun NightLifeStoreScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFFF8FAFC))
+                .background(NightLifeStyle.ScreenBackground)
         ) {
             if (!currentUserId.isNullOrBlank()) {
                 Button(
-                    onClick = { showPostSheet = true },
+                    onClick = { showPostPage = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -387,8 +431,8 @@ fun NightLifeStoreScreen(
                                     return@launch
                                 }
                                 runCatching {
-                                    val intent = withContext(Dispatchers.IO) {
-                                        paymentService.createPaymentIntent(
+                                    val payment = withContext(Dispatchers.IO) {
+                                        paymentService.authorizeBuyerPayment(
                                             listingId = listing.id,
                                             buyerUserId = currentUserId,
                                             amountDollars = listing.price
@@ -397,10 +441,10 @@ fun NightLifeStoreScreen(
                                     viewModel.markPaidHeld(
                                         listing.id,
                                         currentUserId,
-                                        intent.paymentIntentId,
+                                        payment.paymentId,
                                         chargeId = null
                                     )
-                                    snackbarHostState.showSnackbar("Payment authorized and held. Await ticket confirmation.")
+                                    snackbarHostState.showSnackbar("Square payment ${payment.status}. Funds held in escrow.")
                                 }.onFailure {
                                     snackbarHostState.showSnackbar("Payment failed: ${it.message ?: "unknown error"}")
                                 }
@@ -412,9 +456,10 @@ fun NightLifeStoreScreen(
         }
     }
 
-    if (showPostSheet && !currentUserId.isNullOrBlank()) {
-        PostTicketSheet(
-            onDismiss = { showPostSheet = false },
+    if (showPostPage && !currentUserId.isNullOrBlank()) {
+        PostTicketListingPage(
+            sellerUserId = currentUserId,
+            onBack = { showPostPage = false },
             onSubmit = { eventName, venue, price, qty, proofUri ->
                 viewModel.postMobileQrListing(
                     sellerId = currentUserId,
@@ -424,7 +469,7 @@ fun NightLifeStoreScreen(
                     qtyAvailable = qty,
                     proofUrl = proofUri
                 )
-                showPostSheet = false
+                showPostPage = false
             }
         )
     }
@@ -486,55 +531,288 @@ fun TicketListingCard(listing: TicketListing, onBuyClick: () -> Unit) {
     }
 }
 
+private enum class ListingStep(val title: String) {
+    EVENT("Event"),
+    TICKET("Ticket"),
+    DELIVERY("Delivery"),
+    PAYMENT("Payment"),
+    REVIEW("Review")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PostTicketSheet(
-    onDismiss: () -> Unit,
+private fun PostTicketListingPage(
+    sellerUserId: String,
+    onBack: () -> Unit,
     onSubmit: (eventName: String, venue: String, price: Double, qty: Int, proofUri: String) -> Unit
 ) {
     var eventName by remember { mutableStateOf("") }
     var venue by remember { mutableStateOf("") }
+    var ticketSection by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("1") }
+    var receiverMethod by remember { mutableStateOf("Mobile transfer") }
+    var sellerSquareEmail by remember { mutableStateOf("") }
+    var sellerSquareAccountId by remember { mutableStateOf("") }
+    var squareOnboardingUrl by remember { mutableStateOf("") }
+    var squareStatusText by remember { mutableStateOf("") }
+    var isConnectingSquare by remember { mutableStateOf(false) }
+    var currentStep by remember { mutableStateOf(ListingStep.EVENT) }
     var proofUri by remember { mutableStateOf<Uri?>(null) }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val squarePaymentService = remember { SquarePaymentService() }
     val proofLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         proofUri = uri
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Create Listing", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    TextButton(onClick = onBack) { Text("Cancel") }
+                }
+            )
+        }
+    ) { paddingValues ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .padding(bottom = 24.dp)
+                .fillMaxSize()
+                .padding(paddingValues)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Text("Post Mobile QR Ticket", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text("Ticket type: ${TicketTypes.MOBILE_QR}", color = Color(0xFF64748B), fontSize = 12.sp)
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(value = eventName, onValueChange = { eventName = it }, label = { Text("Event Name") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = venue, onValueChange = { venue = it }, label = { Text("Venue") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Price") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = qty, onValueChange = { qty = it }, label = { Text("Quantity") }, modifier = Modifier.fillMaxWidth())
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(onClick = { proofLauncher.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (proofUri == null) "Upload Ticket Proof" else "Proof Selected")
+            Text("Sell your ticket", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Color(0xFF1E293B))
+            Text(
+                "Ticketmaster-style listing flow with delivery and payout details.",
+                color = Color(0xFF64748B),
+                fontSize = 13.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                "Step ${currentStep.ordinal + 1} of ${ListingStep.entries.size}: ${currentStep.title}",
+                color = Color(0xFF475569),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            if (currentStep == ListingStep.EVENT) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Event details", fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = eventName,
+                            onValueChange = { eventName = it },
+                            label = { Text("Event name") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = venue,
+                            onValueChange = { venue = it },
+                            label = { Text("Venue") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = ticketSection,
+                            onValueChange = { ticketSection = it },
+                            label = { Text("Section / row / notes (optional)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    val parsedPrice = price.toDoubleOrNull() ?: return@Button
-                    val parsedQty = qty.toIntOrNull() ?: return@Button
-                    val proof = proofUri?.toString() ?: return@Button
-                    if (eventName.isBlank() || venue.isBlank()) return@Button
-                    onSubmit(eventName.trim(), venue.trim(), parsedPrice, parsedQty, proof)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = proofUri != null
-            ) {
-                Text("Submit for Verification")
+            if (currentStep == ListingStep.TICKET) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Ticket & price", fontWeight = FontWeight.SemiBold)
+                        Text("Ticket type: ${TicketTypes.MOBILE_QR}", color = Color(0xFF64748B), fontSize = 12.sp)
+                        OutlinedTextField(
+                            value = price,
+                            onValueChange = { price = it },
+                            label = { Text("Price (USD)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = qty,
+                            onValueChange = { qty = it },
+                            label = { Text("Quantity") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+            if (currentStep == ListingStep.DELIVERY) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Receiver method", fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = receiverMethod,
+                            onValueChange = { receiverMethod = it },
+                            label = { Text("Transfer method for buyer") },
+                            supportingText = { Text("Example: Ticketmaster transfer, QR handoff, email transfer") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                proofLauncher.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (proofUri == null) "Upload Ticket Proof" else "Proof Selected")
+                        }
+                    }
+                }
+            }
+            if (currentStep == ListingStep.PAYMENT) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC))) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Square seller setup", fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
+                        OutlinedTextField(
+                            value = sellerSquareEmail,
+                            onValueChange = { sellerSquareEmail = it },
+                            label = { Text("Seller payout email") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    isConnectingSquare = true
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            squarePaymentService.createSellerOnboardingLink(
+                                                sellerUserId = sellerUserId,
+                                                sellerEmail = sellerSquareEmail.trim()
+                                            )
+                                        }
+                                    }.onSuccess { result ->
+                                        sellerSquareAccountId = result.sellerAccountId
+                                        squareOnboardingUrl = result.onboardingUrl
+                                        squareStatusText = "Square account linked: ${result.status}"
+                                    }.onFailure {
+                                        squareStatusText = "Could not connect Square: ${it.message ?: "unknown error"}"
+                                    }
+                                    isConnectingSquare = false
+                                }
+                            },
+                            enabled = sellerSquareEmail.isNotBlank() && !isConnectingSquare,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isConnectingSquare) "Connecting Square..." else "Connect Square account")
+                        }
+                        if (squareStatusText.isNotBlank()) {
+                            Text(squareStatusText, color = Color(0xFF475569), fontSize = 12.sp)
+                        }
+                        if (squareOnboardingUrl.isNotBlank()) {
+                            Text("Onboarding link: $squareOnboardingUrl", color = Color(0xFF1D4ED8), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            if (currentStep == ListingStep.REVIEW) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Review listing", fontWeight = FontWeight.SemiBold)
+                        Text("Event: $eventName")
+                        Text("Venue: $venue")
+                        Text("Price: $price")
+                        Text("Quantity: $qty")
+                        Text("Receiver method: $receiverMethod")
+                        Text(
+                            if (sellerSquareAccountId.isBlank()) "Square account: not connected" else "Square account: $sellerSquareAccountId",
+                            color = if (sellerSquareAccountId.isBlank()) Color(0xFFB91C1C) else Color(0xFF0F766E)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = {
+                        currentStep = ListingStep.entries[(currentStep.ordinal - 1).coerceAtLeast(0)]
+                    },
+                    enabled = currentStep != ListingStep.EVENT,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Back")
+                }
+                if (currentStep != ListingStep.REVIEW) {
+                    Button(
+                        onClick = {
+                            currentStep = ListingStep.entries[(currentStep.ordinal + 1).coerceAtMost(ListingStep.entries.lastIndex)]
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Next")
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            val parsedPrice = price.toDoubleOrNull() ?: return@Button
+                            val parsedQty = qty.toIntOrNull() ?: return@Button
+                            val proof = proofUri?.toString() ?: return@Button
+                            if (!isPostTicketListingReady(
+                                    eventName = eventName,
+                                    venue = venue,
+                                    price = price,
+                                    qty = qty,
+                                    receiverMethod = receiverMethod,
+                                    proofSelected = proofUri != null,
+                                    squareSellerAccountId = sellerSquareAccountId
+                                )
+                            ) return@Button
+                            onSubmit(eventName.trim(), venue.trim(), parsedPrice, parsedQty, proof)
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = isPostTicketListingReady(
+                            eventName = eventName,
+                            venue = venue,
+                            price = price,
+                            qty = qty,
+                            receiverMethod = receiverMethod,
+                            proofSelected = proofUri != null,
+                            squareSellerAccountId = sellerSquareAccountId
+                        )
+                    ) {
+                        Text("Submit listing")
+                    }
+                }
             }
         }
     }
+}
+
+internal fun isPostTicketListingReady(
+    eventName: String,
+    venue: String,
+    price: String,
+    qty: String,
+    receiverMethod: String,
+    proofSelected: Boolean,
+    squareSellerAccountId: String
+): Boolean {
+    val parsedPrice = price.toDoubleOrNull()
+    val parsedQty = qty.toIntOrNull()
+    return eventName.isNotBlank() &&
+        venue.isNotBlank() &&
+        receiverMethod.isNotBlank() &&
+        proofSelected &&
+        squareSellerAccountId.isNotBlank() &&
+        parsedPrice != null &&
+        parsedPrice > 0.0 &&
+        parsedQty != null &&
+        parsedQty > 0
 }

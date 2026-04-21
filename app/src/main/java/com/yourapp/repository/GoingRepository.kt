@@ -31,7 +31,7 @@ class GoingRepository(private val goingDao: GoingDao) {
             ).documents
         }.getOrDefault(emptyList())
         val mapped = docs.mapNotNull { mapGoingDoc(it) }
-        mapped.forEach { goingDao.insert(it) }
+        mapped.forEach { safeInsertToCache(it) }
         return if (mapped.isNotEmpty()) mapped else goingDao.getByUserId(userId)
     }
 
@@ -44,7 +44,7 @@ class GoingRepository(private val goingDao: GoingDao) {
             ).documents
         }.getOrDefault(emptyList())
         val mapped = docs.mapNotNull { mapGoingDoc(it) }
-        mapped.forEach { goingDao.insert(it) }
+        mapped.forEach { safeInsertToCache(it) }
         return if (mapped.isNotEmpty()) mapped else goingDao.getByVenueId(venueId)
     }
 
@@ -63,7 +63,7 @@ class GoingRepository(private val goingDao: GoingDao) {
                     )
             )
         }
-        goingDao.insert(going.copy(id = stableLongFromId(docId)))
+        safeInsertToCache(going.copy(id = stableLongFromId(docId)))
     }
 
     suspend fun update(going: Going) {
@@ -87,7 +87,7 @@ class GoingRepository(private val goingDao: GoingDao) {
             Tasks.await(firestore.collection("going").get(Source.SERVER)).documents
         }.getOrDefault(emptyList())
         val mapped = docs.mapNotNull { mapGoingDoc(it) }
-        mapped.forEach { goingDao.insert(it) }
+        mapped.forEach { safeInsertToCache(it) }
         return mapped
     }
 
@@ -105,5 +105,11 @@ class GoingRepository(private val goingDao: GoingDao) {
 
     private fun stableLongFromId(rawId: String): Long {
         return rawId.hashCode().toLong() and 0x7fffffff
+    }
+
+    private suspend fun safeInsertToCache(going: Going) {
+        // Firestore may contain ids that are not present in local Room tables yet.
+        // Cache write should never crash user-facing flows (like opening Profile).
+        runCatching { goingDao.insert(going) }
     }
 }

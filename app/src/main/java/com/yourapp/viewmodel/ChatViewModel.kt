@@ -8,9 +8,14 @@ package com.yourapp.viewmodel
 // Prompt: "+ button new chat; allow group chats" → createGroupThread(creatorId, participantIds); ChatThreadWithOther.otherParticipants for 1:1 and group list display.
 
 import android.app.Application
+import android.net.Uri
+import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.storage.FirebaseStorage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -20,6 +25,10 @@ import com.yourapp.model.ChatParticipant
 import com.yourapp.model.ChatThread
 import com.yourapp.model.User
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,11 +36,32 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** UI model: a thread plus the other participant(s) for list display. 1:1 = one user, group = multiple. */
-data class ChatThreadWithOther(val thread: ChatThread, val otherParticipants: List<User>)
+data class ChatThreadWithOther(
+    val thread: ChatThread,
+    val otherParticipants: List<User>,
+    val unreadCount: Int = 0,
+    val isNewForCurrentUser: Boolean = false,
+    val lastMessagePreview: String = "",
+    val lastMessageType: String = "text"
+)
+
+data class PendingFriendRequestUi(
+    val requestDocId: String,
+    val fromUserId: String,
+    val fromUserDisplayName: String,
+    val fromUserEmail: String
+)
 
 class ChatViewModel(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val storage: FirebaseStorage
 ) : ViewModel() {
+    companion object {
+        private const val USER_DIRECTORY_CACHE_TTL_MS = 30_000L
+        private const val CHAT_MESSAGES_PAGE_SIZE = 50L
+        private const val CHAT_SEARCH_DEBOUNCE_MS = 250L
+        private const val TAG = "ChatViewModelPerf"
+    }
 
     private val _threads = MutableStateFlow<List<ChatThreadWithOther>>(emptyList())
     val threads: StateFlow<List<ChatThreadWithOther>> = _threads.asStateFlow()
@@ -61,12 +91,22 @@ class ChatViewModel(
     private val _userSearchStatus = MutableStateFlow<String?>(null)
     val userSearchStatus: StateFlow<String?> = _userSearchStatus.asStateFlow()
 
+    private val _pendingFriendRequests = MutableStateFlow<List<PendingFriendRequestUi>>(emptyList())
+    val pendingFriendRequests: StateFlow<List<PendingFriendRequestUi>> = _pendingFriendRequests.asStateFlow()
+
+    private val _outgoingPendingRequestIds = MutableStateFlow<Set<String>>(emptySet())
+    val outgoingPendingRequestIds: StateFlow<Set<String>> = _outgoingPendingRequestIds.asStateFlow()
+
     private val threadDocIdByLocalId = mutableMapOf<Long, String>()
     private var currentSelectedThreadDocId: String? = null
     private val userMemoryCache = mutableMapOf<String, User>()
+    private var userDirectoryCache: List<User> = emptyList()
+    private var userDirectoryCacheAtMs: Long = 0L
+    private var chatSearchJob: Job? = null
 
     fun loadThreads(userId: String) {
         viewModelScope.launch {
+            val startedAt = System.currentTimeMillis()
             val result = withContext(Dispatchers.IO) {
                 val selfIds = resolveUserIdentityCandidates(userId)
                 val snapshots = selfIds.flatMap { identity ->
@@ -79,157 +119,209 @@ class ChatViewModel(
                     }.getOrDefault(emptyList())
                 }.distinctBy { it.id }
 
+                val allOtherParticipantIds = snapshots.flatMap { doc ->
+                    ((doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList())
+                        .filter { !selfIds.contains(it) }
+                }.distinct()
+                val prefetchedUsers = allOtherParticipantIds
+                    .map { participantId -> async { participantId to fetchAndCacheUserById(participantId) } }
+                    .awaitAll()
+                    .toMap()
+
                 snapshots.mapNotNull { doc ->
                     val participantIds = (doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
                     val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
                     val updatedAt = doc.getLong("updatedAt")
+                    val unreadCounts = ((doc.get("unreadCounts") as? Map<*, *>) ?: emptyMap<Any, Any>())
+                        .mapNotNull { (k, v) -> (k as? String)?.let { key -> key to ((v as? Number)?.toInt() ?: 0) } }
+                        .toMap()
+                    val newThreadFor = ((doc.get("newThreadFor") as? List<*>) ?: emptyList<Any>())
+                        .mapNotNull { it as? String }
+                    val lastMessageType = doc.getString("lastMessageType") ?: "text"
+                    val lastMessagePreview = doc.getString("lastMessagePreview") ?: ""
                     val localThreadId = stableLongFromId(doc.id)
                     threadDocIdByLocalId[localThreadId] = doc.id
 
                     val otherParticipants = participantIds
                         .filter { !selfIds.contains(it) }
-                        .mapNotNull { participantId ->
-                            val user = fetchAndCacheUserById(participantId)
-                            user
-                        }
+                        .mapNotNull { participantId -> prefetchedUsers[participantId] }
 
                     ChatThreadWithOther(
                         thread = ChatThread(id = localThreadId, createdAt = createdAt, updatedAt = updatedAt),
-                        otherParticipants = otherParticipants
+                        otherParticipants = otherParticipants,
+                        unreadCount = unreadCounts[userId] ?: 0,
+                        isNewForCurrentUser = newThreadFor.contains(userId),
+                        lastMessagePreview = lastMessagePreview,
+                        lastMessageType = lastMessageType
                     )
                 }
             }
             _threads.value = result
+            Log.d(TAG, "loadThreads completed in ${System.currentTimeMillis() - startedAt}ms (threads=${result.size})")
             loadFriendIds(userId)
         }
     }
 
     fun createThread(userId1: String, userId2: String) {
         viewModelScope.launch {
-            val localId = withContext(Dispatchers.IO) {
-                val now = System.currentTimeMillis()
-                val user1Ids = resolveUserIdentityCandidates(userId1)
-                val user2Ids = resolveUserIdentityCandidates(userId2)
-                val existing = user1Ids.flatMap { identity ->
-                    runCatching {
-                        Tasks.await(
-                            firestore.collection("chat_threads")
-                                .whereArrayContains("participantIds", identity)
-                                .get()
-                        ).documents
-                    }.getOrDefault(emptyList())
-                }.distinctBy { it.id }.firstOrNull { doc ->
-                    val participants = (doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-                    participants.size == 2 &&
-                        participants.any { user1Ids.contains(it) } &&
-                        participants.any { user2Ids.contains(it) }
-                }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (!canStartDirectChat(userId1, userId2)) {
+                        return@runCatching CreateThreadResult.NotAllowed
+                    }
+                    val now = System.currentTimeMillis()
+                    val user1Ids = resolveUserIdentityCandidates(userId1)
+                    val user2Ids = resolveUserIdentityCandidates(userId2)
+                    val existing = user1Ids.flatMap { identity ->
+                        runCatching {
+                            Tasks.await(
+                                firestore.collection("chat_threads")
+                                    .whereArrayContains("participantIds", identity)
+                                    .get()
+                            ).documents
+                        }.getOrDefault(emptyList())
+                    }.distinctBy { it.id }.firstOrNull { doc ->
+                        val participants = (doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                        participants.size == 2 &&
+                            participants.any { user1Ids.contains(it) } &&
+                            participants.any { user2Ids.contains(it) }
+                    }
 
-                val threadDocId = if (existing != null) {
-                    existing.id
-                } else {
-                    val newDoc = firestore.collection("chat_threads").document()
-                    Tasks.await(
-                        newDoc.set(
-                            mapOf(
-                                "participantIds" to listOf(userId1, userId2),
-                                "createdAt" to now,
-                                "updatedAt" to now
+                    val threadDocId = if (existing != null) {
+                        existing.id
+                    } else {
+                        val newDoc = firestore.collection("chat_threads").document()
+                        Tasks.await(
+                            newDoc.set(
+                                mapOf(
+                                    "participantIds" to listOf(userId1, userId2),
+                                    "createdAt" to now,
+                                    "updatedAt" to now,
+                                    "unreadCounts" to mapOf(userId1 to 0, userId2 to 0),
+                                    "newThreadFor" to listOf(userId2),
+                                    "lastMessageType" to "text",
+                                    "lastMessagePreview" to ""
+                                )
                             )
                         )
-                    )
-                    newDoc.id
-                }
+                        newDoc.id
+                    }
 
-                val localThreadId = stableLongFromId(threadDocId)
-                threadDocIdByLocalId[localThreadId] = threadDocId
-                localThreadId
+                    val localThreadId = stableLongFromId(threadDocId)
+                    threadDocIdByLocalId[localThreadId] = threadDocId
+                    CreateThreadResult.Success(localThreadId)
+                }.getOrElse { error ->
+                    CreateThreadResult.Error(toFriendlyFirestoreError(error))
+                }
             }
-            addFriend(userId1, userId2)
-            _lastCreatedThreadId.value = localId
-            loadThreads(userId1)
+            when (result) {
+                CreateThreadResult.NotAllowed -> {
+                    _userSearchStatus.value = "You can only message approved friends or public accounts."
+                }
+                is CreateThreadResult.Error -> {
+                    _userSearchStatus.value = result.message
+                }
+                is CreateThreadResult.Success -> {
+                    _lastCreatedThreadId.value = result.localThreadId
+                    loadThreads(userId1)
+                }
+            }
         }
     }
 
     /** Creates a group thread with creator + all participant ids. */
     fun createGroupThread(creatorId: String, participantIds: List<String>) {
         viewModelScope.launch {
-            val localId = withContext(Dispatchers.IO) {
-                val now = System.currentTimeMillis()
-                val allParticipants = (participantIds + creatorId).distinct()
-                val newDoc = firestore.collection("chat_threads").document()
-                Tasks.await(
-                    newDoc.set(
-                        mapOf(
-                            "participantIds" to allParticipants,
-                            "createdAt" to now,
-                            "updatedAt" to now
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val now = System.currentTimeMillis()
+                    val allParticipants = (participantIds + creatorId).distinct()
+                    val newDoc = firestore.collection("chat_threads").document()
+                    Tasks.await(
+                        newDoc.set(
+                            mapOf(
+                                "participantIds" to allParticipants,
+                                "createdAt" to now,
+                                "updatedAt" to now,
+                                "unreadCounts" to allParticipants.associateWith { 0 },
+                                "newThreadFor" to allParticipants.filter { it != creatorId },
+                                "lastMessageType" to "text",
+                                "lastMessagePreview" to ""
+                            )
                         )
                     )
-                )
-                allParticipants
-                    .filter { it != creatorId }
-                    .forEach { addFriend(creatorId, it) }
-                val localThreadId = stableLongFromId(newDoc.id)
-                threadDocIdByLocalId[localThreadId] = newDoc.id
-                localThreadId
+                    val localThreadId = stableLongFromId(newDoc.id)
+                    threadDocIdByLocalId[localThreadId] = newDoc.id
+                    CreateThreadResult.Success(localThreadId)
+                }.getOrElse { error ->
+                    CreateThreadResult.Error(toFriendlyFirestoreError(error))
+                }
             }
-            _lastCreatedThreadId.value = localId
-            loadThreads(creatorId)
+            when (result) {
+                CreateThreadResult.NotAllowed -> Unit
+                is CreateThreadResult.Error -> {
+                    _userSearchStatus.value = result.message
+                }
+                is CreateThreadResult.Success -> {
+                    _lastCreatedThreadId.value = result.localThreadId
+                    loadThreads(creatorId)
+                }
+            }
         }
     }
 
     fun searchUsers(currentUserId: String?, query: String) {
+        searchUsersInternal(currentUserId = currentUserId, query = query, restrictToChatEligible = false)
+    }
+
+    fun searchUsersForChat(currentUserId: String?, query: String) {
+        chatSearchJob?.cancel()
+        chatSearchJob = viewModelScope.launch {
+            delay(CHAT_SEARCH_DEBOUNCE_MS)
+            searchUsersInternal(currentUserId = currentUserId, query = query, restrictToChatEligible = true)
+        }
+    }
+
+    private fun searchUsersInternal(currentUserId: String?, query: String, restrictToChatEligible: Boolean) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val normalizedQuery = query.trim().lowercase()
-                val fetch = runCatching {
-                    val snapshots = Tasks.await(
-                        firestore.collection("users").get(Source.SERVER)
-                    )
-                    snapshots.documents.mapNotNull { doc ->
-                        val firebaseUid = doc.id
-                        val localIdString = doc.getString("localUserId")
-                        val userIdString = localIdString ?: firebaseUid
-                        if (!currentUserId.isNullOrBlank()) {
-                            if (userIdString == currentUserId) return@mapNotNull null
-                            if (firebaseUid == currentUserId) return@mapNotNull null
-                        }
-                        val email = doc.getString("email") ?: return@mapNotNull null
-                        val displayName = doc.getString("displayName")
-                        val bio = doc.getString("bio")
-                        val avatarUrl = doc.getString("avatarUrl")
-                        val user = User(
-                            id = userIdString,
-                            email = email,
-                            passwordHash = "firebase_auth",
-                            displayName = displayName,
-                            bio = bio,
-                            avatarUrl = avatarUrl,
-                            isPrivate = false,
-                            userType = "standard",
-                            createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
-                            updatedAt = doc.getLong("updatedAt")
-                        )
-                        cacheUser(user)
-                        user
-                    }
+                val approvedFriendIds = if (currentUserId.isNullOrBlank()) {
+                    emptySet()
+                } else {
+                    loadApprovedFriendIds(currentUserId)
                 }
-                if (fetch.isFailure) {
+                val allServerUsers = loadUserDirectory(forceRefresh = normalizedQuery.isEmpty())
+                if (allServerUsers.isEmpty()) {
                     return@withContext SearchUsersResult(
                         users = emptyList(),
-                        status = "Could not load users from Firebase server: ${fetch.exceptionOrNull()?.message ?: "unknown error"}"
+                        status = "Could not load users from Firebase server."
                     )
                 }
-                val allServerUsers = fetch.getOrDefault(emptyList())
-                val filtered = allServerUsers.filter { user ->
+                val filteredForCurrentUser = allServerUsers.filter { user ->
+                    if (currentUserId.isNullOrBlank()) {
+                        true
+                    } else {
+                        user.id != currentUserId
+                    }
+                }
+                val matchingUsers = filteredForCurrentUser.filter { user ->
                     if (normalizedQuery.isBlank()) return@filter true
                     val name = (user.displayName ?: user.email).lowercase()
                     name.contains(normalizedQuery) || user.email.lowercase().contains(normalizedQuery)
                 }
+                val filtered = matchingUsers.filter { user ->
+                    if (!restrictToChatEligible) {
+                        true
+                    } else {
+                        approvedFriendIds.contains(user.id) || !user.isPrivate
+                    }
+                }
                 val status = when {
-                    allServerUsers.isEmpty() -> "No users exist in Firebase yet."
-                    filtered.isEmpty() && allServerUsers.size == 1 -> "No other users yet. Create another account to test adding friends."
+                    filteredForCurrentUser.isEmpty() -> "No users exist in Firebase yet."
+                    filtered.isEmpty() && matchingUsers.isNotEmpty() && restrictToChatEligible ->
+                        "Only approved friends and public accounts can be messaged."
+                    filtered.isEmpty() && filteredForCurrentUser.isEmpty() -> "No other users yet. Create another account to test adding friends."
                     filtered.isEmpty() && normalizedQuery.isNotBlank() -> "No users match \"$query\"."
                     else -> null
                 }
@@ -247,39 +339,232 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             val ids = withContext(Dispatchers.IO) {
-                resolveUserIdentityCandidates(currentUserId).flatMap { identity ->
-                    runCatching {
-                        Tasks.await(
-                            firestore.collection("friendships")
-                                .whereEqualTo("userId", identity)
-                                .get()
-                        ).documents.mapNotNull { it.getString("friendId") }
-                    }.getOrDefault(emptyList())
-                }.toSet()
+                loadApprovedFriendIds(currentUserId)
             }
             _friendIds.value = ids
+        }
+    }
+
+    fun loadOutgoingPendingRequestIds(currentUserId: String?) {
+        if (currentUserId.isNullOrBlank()) {
+            _outgoingPendingRequestIds.value = emptySet()
+            return
+        }
+        viewModelScope.launch {
+            val ids = withContext(Dispatchers.IO) {
+                resolveOutgoingPendingRequestLocalIds(currentUserId)
+            }
+            _outgoingPendingRequestIds.value = ids
+        }
+    }
+
+    fun loadPendingFriendRequests(currentUserId: String?) {
+        if (currentUserId.isNullOrBlank()) {
+            _pendingFriendRequests.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            val requests = withContext(Dispatchers.IO) {
+                val selfIds = resolveUserIdentityCandidates(currentUserId)
+                val docs = selfIds.flatMap { selfId ->
+                    runCatching {
+                        Tasks.await(
+                            firestore.collection("friend_requests")
+                                .whereEqualTo("toUserId", selfId)
+                                .whereEqualTo("accepted", false)
+                                .get(Source.SERVER)
+                        ).documents
+                    }.getOrDefault(emptyList())
+                }.distinctBy { it.id }
+
+                docs.mapNotNull { doc ->
+                    val fromUserId = doc.getString("fromUserId") ?: return@mapNotNull null
+                    val fromUser = fetchAndCacheUserById(fromUserId)
+                    PendingFriendRequestUi(
+                        requestDocId = doc.id,
+                        fromUserId = fromUserId,
+                        fromUserDisplayName = fromUser?.displayName ?: fromUser?.email?.substringBefore("@") ?: "Unknown",
+                        fromUserEmail = fromUser?.email ?: ""
+                    )
+                }
+            }
+            _pendingFriendRequests.value = requests
+        }
+    }
+
+    fun approveFriendRequest(currentUserId: String, request: PendingFriendRequestUi) {
+        viewModelScope.launch {
+            val status = withContext(Dispatchers.IO) {
+                runCatching {
+                    val now = System.currentTimeMillis()
+                    val requestRef = firestore.collection("friend_requests").document(request.requestDocId)
+                    val requestSnapshot = Tasks.await(requestRef.get(Source.SERVER))
+                    if (!requestSnapshot.exists()) {
+                        return@runCatching "That follow request no longer exists."
+                    }
+
+                    val toUserId = requestSnapshot.getString("toUserId")
+                    val currentUserIds = resolveUserIdentityCandidates(currentUserId)
+                    if (toUserId.isNullOrBlank() || !currentUserIds.contains(toUserId)) {
+                        return@runCatching "You can only approve requests sent to your account."
+                    }
+
+                    if (requestSnapshot.getBoolean("accepted") == true) {
+                        return@runCatching "Request already approved."
+                    }
+
+                    val fromUserRuleId = requestSnapshot.getString("fromUserId")
+                        ?: return@runCatching "Request is missing sender identity."
+                    val toUserRuleId = requestSnapshot.getString("toUserId")
+                        ?: return@runCatching "Request is missing receiver identity."
+
+                    Tasks.await(
+                        requestRef.set(
+                            mapOf(
+                                "accepted" to true,
+                                "updatedAt" to now
+                            ),
+                            SetOptions.merge()
+                        )
+                    )
+
+                    // Keep explicit friendship docs in sync; write only as current
+                    // user to satisfy Firestore ownership rule on friendships.create.
+                    val approverToRequesterId = "${toUserRuleId}_${fromUserRuleId}"
+                    Tasks.await(
+                        firestore.collection("friendships")
+                            .document(approverToRequesterId)
+                            .set(
+                                mapOf(
+                                    "userId" to toUserRuleId,
+                                    "friendId" to fromUserRuleId,
+                                    "createdAt" to now
+                                ),
+                                SetOptions.merge()
+                            )
+                    )
+                    "Friend request approved."
+                }.getOrElse { error ->
+                    toFriendlyFirestoreError(error)
+                }
+            }
+            loadFriendIds(currentUserId)
+            loadPendingFriendRequests(currentUserId)
+            loadOutgoingPendingRequestIds(currentUserId)
+            _userSearchStatus.value = status
+        }
+    }
+
+    fun denyFriendRequest(currentUserId: String, request: PendingFriendRequestUi) {
+        viewModelScope.launch {
+            val status = withContext(Dispatchers.IO) {
+                runCatching {
+                    val requestRef = firestore.collection("friend_requests").document(request.requestDocId)
+                    val requestSnapshot = Tasks.await(requestRef.get(Source.SERVER))
+                    if (!requestSnapshot.exists()) {
+                        return@runCatching "That follow request no longer exists."
+                    }
+                    val toUserId = requestSnapshot.getString("toUserId")
+                    val currentUserIds = resolveUserIdentityCandidates(currentUserId)
+                    if (toUserId.isNullOrBlank() || !currentUserIds.contains(toUserId)) {
+                        return@runCatching "You can only deny requests sent to your account."
+                    }
+                    Tasks.await(requestRef.delete())
+                    "Friend request denied."
+                }.getOrElse { error ->
+                    toFriendlyFirestoreError(error)
+                }
+            }
+            loadPendingFriendRequests(currentUserId)
+            loadOutgoingPendingRequestIds(currentUserId)
+            _userSearchStatus.value = status
         }
     }
 
     fun addFriend(currentUserId: String, friendUserId: String) {
         if (currentUserId == friendUserId) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val now = System.currentTimeMillis()
-                val forwardId = "${currentUserId}_$friendUserId"
-                Tasks.await(
-                    firestore.collection("friendships")
-                        .document(forwardId)
-                        .set(
-                            mapOf(
-                                "userId" to currentUserId,
-                                "friendId" to friendUserId,
-                                "createdAt" to now
-                            )
+            val status = withContext(Dispatchers.IO) {
+                runCatching {
+                    val now = System.currentTimeMillis()
+                    val currentUserRuleId = resolveRuleIdentityUserId(currentUserId)
+                        ?: return@runCatching "Could not verify your account identity."
+                    val targetUser = fetchAndCacheUserById(friendUserId)
+                    if (targetUser == null) {
+                        return@runCatching "Could not find that account."
+                    }
+                    val targetUserRuleId = resolveRuleIdentityUserId(targetUser.id)
+                        ?: return@runCatching "Could not verify target account identity."
+
+                    val alreadyFriend = loadApprovedFriendIds(currentUserId).contains(targetUser.id)
+                    if (alreadyFriend) {
+                        return@runCatching "Already following this account."
+                    }
+
+                    val outgoingRequestId = "${currentUserRuleId}_${targetUserRuleId}"
+                    val outgoingRequest = runCatching {
+                        Tasks.await(
+                            firestore.collection("friend_requests")
+                                .document(outgoingRequestId)
+                                .get(Source.SERVER)
                         )
-                )
+                    }.getOrNull()
+                    if (outgoingRequest?.exists() == true && outgoingRequest.getBoolean("accepted") != true) {
+                        return@runCatching "Follow request already sent."
+                    }
+
+                    val incomingRequest = runCatching {
+                        Tasks.await(
+                            firestore.collection("friend_requests")
+                                .whereEqualTo("fromUserId", targetUserRuleId)
+                                .whereEqualTo("toUserId", currentUserRuleId)
+                                .whereEqualTo("accepted", false)
+                                .limit(1)
+                                .get(Source.SERVER)
+                        ).documents.firstOrNull()
+                    }.getOrNull()
+                    if (incomingRequest != null) {
+                        return@runCatching "This account already requested you. Approve it in requests."
+                    }
+
+                    if (targetUser.isPrivate) {
+                        Tasks.await(
+                            firestore.collection("friend_requests")
+                                .document(outgoingRequestId)
+                                .set(
+                                    mapOf(
+                                        "fromUserId" to currentUserRuleId,
+                                        "toUserId" to targetUserRuleId,
+                                        "accepted" to false,
+                                        "createdAt" to now,
+                                        "updatedAt" to now
+                                    ),
+                                    SetOptions.merge()
+                                )
+                        )
+                        "Follow request sent. Waiting for approval."
+                    } else {
+                        val forwardId = "${currentUserRuleId}_${targetUserRuleId}"
+                        Tasks.await(
+                            firestore.collection("friendships")
+                                .document(forwardId)
+                                .set(
+                                    mapOf(
+                                        "userId" to currentUserRuleId,
+                                        "friendId" to targetUserRuleId,
+                                        "createdAt" to now
+                                    )
+                                )
+                        )
+                        "Following added."
+                    }
+                }.getOrElse { error ->
+                    toFriendlyFirestoreError(error)
+                }
             }
             loadFriendIds(currentUserId)
+            loadOutgoingPendingRequestIds(currentUserId)
+            _userSearchStatus.value = status
         }
     }
 
@@ -309,6 +594,18 @@ class ChatViewModel(
         }
     }
 
+    fun openThreadForUser(threadId: Long, currentUserId: String) {
+        val startedAt = System.currentTimeMillis()
+        selectThread(threadId)
+        viewModelScope.launch {
+            runCatching {
+                markThreadAsReadAndOpened(threadId, currentUserId)
+            }
+            updateThreadUnreadStateLocally(threadId, currentUserId)
+            Log.d(TAG, "openThreadForUser completed in ${System.currentTimeMillis() - startedAt}ms")
+        }
+    }
+
     fun clearSelection() {
         _selectedThreadId.value = null
         _currentThread.value = null
@@ -318,6 +615,7 @@ class ChatViewModel(
 
     fun loadMessagesForThread(threadId: Long) {
         viewModelScope.launch {
+            val startedAt = System.currentTimeMillis()
             val list = withContext(Dispatchers.IO) {
                 val threadDocId = threadDocIdByLocalId[threadId] ?: return@withContext emptyList()
                 val docs = Tasks.await(
@@ -325,6 +623,7 @@ class ChatViewModel(
                         .document(threadDocId)
                         .collection("messages")
                         .orderBy("createdAt")
+                        .limitToLast(CHAT_MESSAGES_PAGE_SIZE)
                         .get()
                 )
                 docs.documents.map { doc ->
@@ -334,12 +633,17 @@ class ChatViewModel(
                         senderId = doc.getString("senderId").orEmpty(),
                         recipientId = doc.getString("recipientId").orEmpty(),
                         text = doc.getString("text").orEmpty(),
+                        type = doc.getString("type") ?: "text",
+                        mediaUrl = doc.getString("mediaUrl"),
+                        thumbnailUrl = doc.getString("thumbnailUrl"),
+                        durationMs = doc.getLong("durationMs"),
                         createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                         readAt = doc.getLong("readAt")
                     )
                 }
             }
             _messages.value = list
+            Log.d(TAG, "loadMessagesForThread completed in ${System.currentTimeMillis() - startedAt}ms (messages=${list.size})")
         }
     }
 
@@ -368,24 +672,42 @@ class ChatViewModel(
             withContext(Dispatchers.IO) {
                 val threadDocId = threadDocIdByLocalId[threadId] ?: return@withContext
                 val now = System.currentTimeMillis()
+                val threadRef = firestore.collection("chat_threads").document(threadDocId)
                 Tasks.await(
-                    firestore.collection("chat_threads")
-                        .document(threadDocId)
-                        .collection("messages")
+                    threadRef.collection("messages")
                         .add(
                             mapOf(
                                 "senderId" to senderId,
                                 "recipientId" to recipientId,
                                 "text" to text,
+                                "type" to "text",
+                                "mediaUrl" to null,
+                                "thumbnailUrl" to null,
+                                "durationMs" to null,
                                 "createdAt" to now,
                                 "readAt" to null
                             )
                         )
                 )
+                val snapshot = Tasks.await(threadRef.get())
+                val participantIds = (snapshot.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                val unreadCounts = ((snapshot.get("unreadCounts") as? Map<*, *>) ?: emptyMap<Any, Any>())
+                    .mapNotNull { (k, v) -> (k as? String)?.let { key -> key to ((v as? Number)?.toInt() ?: 0) } }
+                    .toMap()
+                    .toMutableMap()
+                participantIds.filter { it != senderId }.forEach { id ->
+                    unreadCounts[id] = (unreadCounts[id] ?: 0) + 1
+                }
                 Tasks.await(
-                    firestore.collection("chat_threads")
-                        .document(threadDocId)
-                        .update("updatedAt", now)
+                    threadRef.set(
+                        mapOf(
+                            "updatedAt" to now,
+                            "lastMessageType" to "text",
+                            "lastMessagePreview" to text.take(80),
+                            "unreadCounts" to unreadCounts
+                        ),
+                        SetOptions.merge()
+                    )
                 )
             }
             loadMessagesForThread(threadId)
@@ -401,6 +723,98 @@ class ChatViewModel(
                 participantIds.firstOrNull { it != senderId } ?: ""
             }
             sendMessage(threadId, senderId, recipientId, text)
+        }
+    }
+
+    fun sendMediaMessage(
+        threadId: Long,
+        senderId: String,
+        localUri: Uri,
+        mediaType: String,
+        caption: String = "",
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val success = withContext(Dispatchers.IO) {
+                runCatching {
+                    val normalizedMediaType = normalizeMediaType(mediaType)
+                    val threadDocId = resolveThreadDocId(threadId) ?: return@runCatching false
+                    val now = System.currentTimeMillis()
+                    val messageRef = firestore.collection("chat_threads")
+                        .document(threadDocId)
+                        .collection("messages")
+                        .document()
+                    val extension = if (normalizedMediaType == "video") "mp4" else "jpg"
+                    val storagePath = "chat_media/$threadDocId/${messageRef.id}/media.$extension"
+                    val storageRef = storage.reference.child(storagePath)
+                    Tasks.await(storageRef.putFile(localUri))
+                    val mediaUrl = Tasks.await(storageRef.downloadUrl).toString()
+
+                    val snapshot = Tasks.await(firestore.collection("chat_threads").document(threadDocId).get())
+                    val participantIds = (snapshot.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                    val recipientId = participantIds.firstOrNull { it != senderId }.orEmpty()
+                    val unreadCounts = ((snapshot.get("unreadCounts") as? Map<*, *>) ?: emptyMap<Any, Any>())
+                        .mapNotNull { (k, v) -> (k as? String)?.let { key -> key to ((v as? Number)?.toInt() ?: 0) } }
+                        .toMap()
+                        .toMutableMap()
+                    participantIds.filter { it != senderId }.forEach { id ->
+                        unreadCounts[id] = (unreadCounts[id] ?: 0) + 1
+                    }
+
+                    // Primary write: thread-scoped chat message.
+                    Tasks.await(
+                        messageRef.set(
+                            mapOf(
+                                "senderId" to senderId,
+                                "recipientId" to recipientId,
+                                "text" to caption,
+                                "type" to normalizedMediaType,
+                                "mediaUrl" to mediaUrl,
+                                "storagePath" to storagePath,
+                                "thumbnailUrl" to null,
+                                "durationMs" to null,
+                                "createdAt" to now,
+                                "readAt" to null
+                            )
+                        )
+                    )
+                    // Mirror write: backend collection for easier validation/reporting.
+                    Tasks.await(
+                        firestore.collection("chat_media_messages")
+                            .document(messageRef.id)
+                            .set(
+                                mapOf(
+                                    "threadDocId" to threadDocId,
+                                    "threadLocalId" to threadId,
+                                    "senderId" to senderId,
+                                    "recipientId" to recipientId,
+                                    "participantIds" to participantIds,
+                                    "type" to normalizedMediaType,
+                                    "caption" to caption,
+                                    "mediaUrl" to mediaUrl,
+                                    "storagePath" to storagePath,
+                                    "createdAt" to now
+                                )
+                            )
+                    )
+                    Tasks.await(
+                        firestore.collection("chat_threads").document(threadDocId).set(
+                            mapOf(
+                                "updatedAt" to now,
+                                "lastMessageType" to normalizedMediaType,
+                                "lastMessagePreview" to if (normalizedMediaType == "video") "Video" else "Photo",
+                                "unreadCounts" to unreadCounts
+                            ),
+                            SetOptions.merge()
+                        )
+                    )
+                    true
+                }.getOrDefault(false)
+            }
+            if (success) {
+                loadMessagesForThread(threadId)
+            }
+            onResult(success)
         }
     }
 
@@ -520,6 +934,28 @@ class ChatViewModel(
         return rawId.hashCode().toLong() and 0x7fffffff
     }
 
+    private fun normalizeMediaType(raw: String): String {
+        return when (raw.lowercase()) {
+            "image", "photo", "jpg", "jpeg", "png" -> "image"
+            "video", "mp4", "mov" -> "video"
+            else -> "image"
+        }
+    }
+
+    private suspend fun resolveThreadDocId(threadId: Long): String? {
+        threadDocIdByLocalId[threadId]?.let { return it }
+        val doc = runCatching {
+            Tasks.await(firestore.collection("chat_threads").get(Source.SERVER))
+                .documents
+                .firstOrNull { stableLongFromId(it.id) == threadId }
+        }.getOrNull()
+        val docId = doc?.id
+        if (docId != null) {
+            threadDocIdByLocalId[threadId] = docId
+        }
+        return docId
+    }
+
     private suspend fun fetchAndCacheUserById(userId: String): User? {
         userMemoryCache[userId]?.let { return it }
 
@@ -547,13 +983,97 @@ class ChatViewModel(
             displayName = resolvedDoc.getString("displayName"),
             bio = resolvedDoc.getString("bio"),
             avatarUrl = resolvedDoc.getString("avatarUrl"),
-            isPrivate = false,
+            isPrivate = resolvedDoc.getBoolean("isPrivate") ?: true,
             userType = "standard",
             createdAt = resolvedDoc.getLong("createdAt") ?: System.currentTimeMillis(),
             updatedAt = resolvedDoc.getLong("updatedAt")
         )
         cacheUser(mapped)
         return mapped
+    }
+
+    private suspend fun loadUserDirectory(forceRefresh: Boolean): List<User> {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && userDirectoryCache.isNotEmpty() && now - userDirectoryCacheAtMs < USER_DIRECTORY_CACHE_TTL_MS) {
+            return userDirectoryCache
+        }
+        val docs = runCatching {
+            Tasks.await(firestore.collection("users").get(Source.SERVER)).documents
+        }.getOrDefault(emptyList())
+        val mapped = docs.mapNotNull { doc ->
+            val firebaseUid = doc.id
+            val userIdString = doc.getString("localUserId") ?: firebaseUid
+            val email = doc.getString("email") ?: return@mapNotNull null
+            val user = User(
+                id = userIdString,
+                email = email,
+                passwordHash = "firebase_auth",
+                displayName = doc.getString("displayName"),
+                bio = doc.getString("bio"),
+                avatarUrl = doc.getString("avatarUrl"),
+                isPrivate = doc.getBoolean("isPrivate") ?: true,
+                userType = "standard",
+                createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
+                updatedAt = doc.getLong("updatedAt")
+            )
+            userMemoryCache[user.id] = user
+            userMemoryCache[firebaseUid] = user
+            user
+        }
+        if (mapped.isNotEmpty()) {
+            userDirectoryCache = mapped
+            userDirectoryCacheAtMs = now
+        }
+        return mapped
+    }
+
+    private suspend fun markThreadAsReadAndOpened(threadId: Long, currentUserId: String) {
+        if (currentUserId.isBlank()) return
+        val threadDocId = threadDocIdByLocalId[threadId] ?: return
+        val threadRef = firestore.collection("chat_threads").document(threadDocId)
+        runCatching {
+            val snapshot = Tasks.await(threadRef.get())
+            val unreadCounts = ((snapshot.get("unreadCounts") as? Map<*, *>) ?: emptyMap<Any, Any>())
+                .mapNotNull { (k, v) -> (k as? String)?.let { key -> key to ((v as? Number)?.toInt() ?: 0) } }
+                .toMap()
+                .toMutableMap()
+            unreadCounts[currentUserId] = 0
+            val newThreadFor = ((snapshot.get("newThreadFor") as? List<*>) ?: emptyList<Any>())
+                .mapNotNull { it as? String }
+                .filter { it != currentUserId }
+            Tasks.await(
+                threadRef.set(
+                    mapOf(
+                        "unreadCounts" to unreadCounts,
+                        "newThreadFor" to newThreadFor
+                    ),
+                    SetOptions.merge()
+                )
+            )
+            val unreadMessages = Tasks.await(
+                threadRef.collection("messages")
+                    .whereEqualTo("readAt", null)
+                    .get()
+            )
+            val now = System.currentTimeMillis()
+            val batch = firestore.batch()
+            unreadMessages.documents
+                .filter { it.getString("senderId") != currentUserId }
+                .forEach { doc -> batch.update(doc.reference, "readAt", now) }
+            if (!unreadMessages.isEmpty) {
+                Tasks.await(batch.commit())
+            }
+        }
+    }
+
+    private fun updateThreadUnreadStateLocally(threadId: Long, currentUserId: String) {
+        _threads.value = _threads.value.map { item ->
+            if (item.thread.id != threadId) {
+                item
+            } else {
+                item.copy(unreadCount = 0, isNewForCurrentUser = false)
+            }
+        }
     }
 
     private suspend fun resolveUserIdentityCandidates(userId: String): Set<String> {
@@ -579,6 +1099,91 @@ class ChatViewModel(
         return ids
     }
 
+    private suspend fun resolveRuleIdentityUserId(userId: String): String? {
+        val directDoc = runCatching {
+            Tasks.await(firestore.collection("users").document(userId).get(Source.SERVER))
+        }.getOrNull()
+        if (directDoc?.exists() == true) return directDoc.id
+
+        val byLocal = runCatching {
+            Tasks.await(
+                firestore.collection("users")
+                    .whereEqualTo("localUserId", userId)
+                    .limit(1)
+                    .get(Source.SERVER)
+            ).documents.firstOrNull()
+        }.getOrNull()
+        return byLocal?.id
+    }
+
+    private suspend fun resolveCanonicalLocalUserId(userId: String): String? {
+        return fetchAndCacheUserById(userId)?.id
+    }
+
+    private suspend fun loadApprovedFriendIds(currentUserId: String): Set<String> {
+        val selfIds = resolveUserIdentityCandidates(currentUserId)
+        val friendshipRuleIds = selfIds.flatMap { identity ->
+            runCatching {
+                Tasks.await(
+                    firestore.collection("friendships")
+                        .whereEqualTo("userId", identity)
+                        .get(Source.SERVER)
+                ).documents.mapNotNull { it.getString("friendId") }
+            }.getOrDefault(emptyList())
+        } + selfIds.flatMap { identity ->
+            runCatching {
+                Tasks.await(
+                    firestore.collection("friendships")
+                        .whereEqualTo("friendId", identity)
+                        .get(Source.SERVER)
+                ).documents.mapNotNull { it.getString("userId") }
+            }.getOrDefault(emptyList())
+        }
+        val acceptedRequestRuleIds = selfIds.flatMap { identity ->
+            runCatching {
+                Tasks.await(
+                    firestore.collection("friend_requests")
+                        .whereEqualTo("fromUserId", identity)
+                        .whereEqualTo("accepted", true)
+                        .get(Source.SERVER)
+                ).documents.mapNotNull { it.getString("toUserId") }
+            }.getOrDefault(emptyList())
+        } + selfIds.flatMap { identity ->
+            runCatching {
+                Tasks.await(
+                    firestore.collection("friend_requests")
+                        .whereEqualTo("toUserId", identity)
+                        .whereEqualTo("accepted", true)
+                        .get(Source.SERVER)
+                ).documents.mapNotNull { it.getString("fromUserId") }
+            }.getOrDefault(emptyList())
+        }
+        return (friendshipRuleIds + acceptedRequestRuleIds)
+            .distinct()
+            .mapNotNull { resolveCanonicalLocalUserId(it) }
+            .toSet()
+    }
+
+    private suspend fun resolveOutgoingPendingRequestLocalIds(currentUserId: String): Set<String> {
+        val selfIds = resolveUserIdentityCandidates(currentUserId)
+        val targetIds = selfIds.flatMap { identity ->
+            runCatching {
+                Tasks.await(
+                    firestore.collection("friend_requests")
+                        .whereEqualTo("fromUserId", identity)
+                        .whereEqualTo("accepted", false)
+                        .get(Source.SERVER)
+                ).documents.mapNotNull { it.getString("toUserId") }
+            }.getOrDefault(emptyList())
+        }.distinct()
+        return targetIds.mapNotNull { resolveCanonicalLocalUserId(it) }.toSet()
+    }
+
+    private suspend fun canStartDirectChat(currentUserId: String, targetUserId: String): Boolean {
+        val targetUser = fetchAndCacheUserById(targetUserId) ?: return false
+        return !targetUser.isPrivate || loadApprovedFriendIds(currentUserId).contains(targetUser.id)
+    }
+
     private suspend fun cacheUser(user: User) {
         userMemoryCache[user.id] = user
         val firebaseUidDoc = runCatching {
@@ -598,6 +1203,28 @@ class ChatViewModel(
         val users: List<User>,
         val status: String?
     )
+
+    private sealed interface CreateThreadResult {
+        data class Success(val localThreadId: Long) : CreateThreadResult
+        data class Error(val message: String) : CreateThreadResult
+        data object NotAllowed : CreateThreadResult
+    }
+
+    private fun toFriendlyFirestoreError(error: Throwable): String {
+        val firestoreError = error as? FirebaseFirestoreException
+        return when (firestoreError?.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "Permission denied by Firestore rules."
+            FirebaseFirestoreException.Code.UNAVAILABLE ->
+                "Network unavailable. Please try again."
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                "Request timed out. Please try again."
+            else -> {
+                val details = error.message?.takeIf { it.isNotBlank() } ?: "unknown error"
+                "Action failed: $details"
+            }
+        }
+    }
 }
 
 class ChatViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
@@ -607,7 +1234,8 @@ class ChatViewModelFactory(private val application: Application) : ViewModelProv
             throw IllegalArgumentException("Application must be NightlifeApplication")
         }
         return ChatViewModel(
-            FirebaseFirestore.getInstance()
+            FirebaseFirestore.getInstance(),
+            FirebaseStorage.getInstance()
         ) as T
     }
 }
