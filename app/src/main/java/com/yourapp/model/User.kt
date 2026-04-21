@@ -16,7 +16,7 @@ data class User(
     val displayName: String? = null,
     val bio: String? = null,
     val avatarUrl: String? = null,
-    val isPrivate: Boolean = false,
+    val isPrivate: Boolean = true,
     val userType: String = "standard",
     val createdAt: Long,
     val updatedAt: Long? = null

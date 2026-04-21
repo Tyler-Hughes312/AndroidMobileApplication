@@ -7,7 +7,11 @@ import com.google.android.libraries.places.api.net.SearchByTextRequest
 import com.yourapp.dao.VenueDao
 import com.yourapp.model.Venue
 import kotlinx.coroutines.tasks.await
-import kotlin.math.*
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 class VenueRepository(
     private val venueDao: VenueDao,

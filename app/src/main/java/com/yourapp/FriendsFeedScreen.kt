@@ -7,10 +7,12 @@ package com.yourapp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,6 +46,7 @@ import android.app.Application
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourapp.viewmodel.ChatViewModel
 import com.yourapp.viewmodel.ChatViewModelFactory
+import com.yourapp.ui.theme.NightLifeStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,17 +61,21 @@ fun NightLifeFriendsFeedScreen(
     var searchQuery by remember { mutableStateOf("") }
     val searchedUsers by viewModel.searchedUsers.collectAsState(initial = emptyList())
     val friendIds by viewModel.friendIds.collectAsState(initial = emptySet())
+    val outgoingPendingRequestIds by viewModel.outgoingPendingRequestIds.collectAsState(initial = emptySet())
     val userSearchStatus by viewModel.userSearchStatus.collectAsState(initial = null)
+    val pendingRequests by viewModel.pendingFriendRequests.collectAsState(initial = emptyList())
 
     LaunchedEffect(currentUserId) {
         viewModel.loadFriendIds(currentUserId)
+        viewModel.loadOutgoingPendingRequestIds(currentUserId)
+        viewModel.loadPendingFriendRequests(currentUserId)
         viewModel.searchUsers(currentUserId, "")
     }
     LaunchedEffect(searchQuery, currentUserId) {
         viewModel.searchUsers(currentUserId, searchQuery)
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xFFF1F5F9))) {
+    Column(modifier = Modifier.fillMaxSize().background(NightLifeStyle.ScreenBackground)) {
         TopAppBar(
             title = { Text("Where your friends are going", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
             navigationIcon = {
@@ -95,6 +102,44 @@ fun NightLifeFriendsFeedScreen(
             singleLine = true
         )
 
+        if (pendingRequests.isNotEmpty()) {
+            Text(
+                text = "Pending follow requests",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = NightLifeStyle.TextPrimary
+            )
+            pendingRequests.forEach { request ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(request.fromUserDisplayName, fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
+                        if (request.fromUserEmail.isNotBlank()) {
+                            Text(request.fromUserEmail, color = Color.Gray, fontSize = 12.sp)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = {
+                                currentUserId?.let { uid -> viewModel.approveFriendRequest(uid, request) }
+                            }
+                        ) { Text("Approve") }
+                        Button(
+                            onClick = {
+                                currentUserId?.let { uid -> viewModel.denyFriendRequest(uid, request) }
+                            }
+                        ) { Text("Deny") }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
         Text(
             text = "${searchedUsers.size} result${if (searchedUsers.size == 1) "" else "s"}",
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
@@ -116,6 +161,7 @@ fun NightLifeFriendsFeedScreen(
                 items(searchedUsers, key = { it.id.toString() }) { user ->
                     val userId = user.id.toString()
                     val isFriend = friendIds.contains(userId)
+                    val isRequested = outgoingPendingRequestIds.contains(userId)
                     val name = user.displayName ?: user.email.substringBefore("@")
                     Row(
                         modifier = Modifier
@@ -126,7 +172,7 @@ fun NightLifeFriendsFeedScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = name,
-                                color = Color(0xFF1E293B),
+                                color = NightLifeStyle.TextPrimary,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
@@ -138,10 +184,17 @@ fun NightLifeFriendsFeedScreen(
                         Spacer(modifier = Modifier.padding(4.dp))
                         if (isFriend) {
                             Text(
-                                text = "Friend",
+                                text = "Following",
                                 color = Color(0xFF16A34A),
                                 fontWeight = FontWeight.Medium
                             )
+                        } else if (isRequested) {
+                            Button(
+                                onClick = {},
+                                enabled = false
+                            ) {
+                                Text("Requested")
+                            }
                         } else {
                             Button(
                                 onClick = {

@@ -8,12 +8,31 @@ package com.yourapp.database
 // Prompt: "Agent 4 - expose profilePostRepository and photoRepository for ProfileViewModelFactory/profile screen wiring."
 
 import android.app.Application
+import android.content.pm.PackageManager
 import android.util.Log
 import androidx.room.Room
 import com.google.android.libraries.places.api.Places
 import com.google.android.libraries.places.api.net.PlacesClient
-import com.yourapp.repository.*
-import android.content.pm.PackageManager
+import com.yourapp.repository.AchievementRepository
+import com.yourapp.repository.ActivityRepository
+import com.yourapp.repository.ChatMessageRepository
+import com.yourapp.repository.ChatParticipantRepository
+import com.yourapp.repository.ChatThreadRepository
+import com.yourapp.repository.EventRepository
+import com.yourapp.repository.FriendRequestRepository
+import com.yourapp.repository.FriendshipRepository
+import com.yourapp.repository.GoingRepository
+import com.yourapp.repository.NotificationRepository
+import com.yourapp.repository.PhotoRepository
+import com.yourapp.repository.ProfilePostRepository
+import com.yourapp.repository.ReportRepository
+import com.yourapp.repository.TicketListingRepository
+import com.yourapp.repository.TicketRepository
+import com.yourapp.repository.TransactionRepository
+import com.yourapp.repository.UserAchievementRepository
+import com.yourapp.repository.UserRepository
+import com.yourapp.repository.VenuePhotoRepository
+import com.yourapp.repository.VenueRepository
 
 class NightlifeApplication : Application() {
 

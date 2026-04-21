@@ -15,11 +15,13 @@ package com.yourapp
 
 import android.os.Bundle
 import android.net.Uri
+import androidx.activity.result.ActivityResult
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,10 +43,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
@@ -74,11 +81,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Remove legacy demo users if they exist. No sample data is inserted anymore.
-        lifecycleScope.launch(Dispatchers.IO) {
-            removeLegacySampleUsers()
-        }
-
         setContent {
             AndroidNightlifeAppTheme(dynamicColor = false) {
                 var signedInUserId by remember { mutableStateOf<String?>(null) }
@@ -90,6 +92,39 @@ class MainActivity : ComponentActivity() {
                 var settingsRefreshKey by remember { mutableStateOf(0) }
                 var selectedProfileSubScreen by remember { mutableStateOf<ProfileSubScreen>(ProfileSubScreen.None) }
                 var selectedBarVenueId by remember { mutableStateOf<String?>(null) }
+                val firebaseAuth = remember { FirebaseAuth.getInstance() }
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+                LaunchedEffect(firebaseAuth) {
+                    // Restore persisted Firebase session so users don't need to sign in again each launch.
+                    signedInUserId = restoreSessionUserId(firebaseAuth.currentUser)
+                }
+
+                DisposableEffect(firebaseAuth) {
+                    val listener = FirebaseAuth.AuthStateListener { auth ->
+                        val user = auth.currentUser
+                        if (user == null) {
+                            signedInUserId = null
+                            currentPage = 0
+                            selectedChatThreadId = null
+                            showFriendsFeed = false
+                            showSettings = false
+                            selectedProfileSubScreen = ProfileSubScreen.None
+                            selectedBarVenueId = null
+                        } else {
+                            scope.launch {
+                                val restoredUserId = restoreSessionUserId(user)
+                                if (restoredUserId != null) {
+                                    signedInUserId = restoredUserId
+                                } else {
+                                    auth.signOut()
+                                }
+                            }
+                        }
+                    }
+                    firebaseAuth.addAuthStateListener(listener)
+                    onDispose { firebaseAuth.removeAuthStateListener(listener) }
+                }
 
                 if (signedInUserId == null) {
                     NightLifeAuthScreen(
@@ -135,7 +170,7 @@ class MainActivity : ComponentActivity() {
                             currentUser = appData.currentUser,
                             isSaving = isSavingSettings,
                             onBack = { showSettings = false },
-                            onSaveProfile = { displayName, bio, isPrivate, newProfilePhotoUri ->
+                            onSaveProfile = { displayName, bio, isPrivate, newProfilePhotoBytes ->
                                 val userId = currentUserId ?: return@NightLifeSettingsScreen
                                 scope.launch {
                                     isSavingSettings = true
@@ -145,7 +180,7 @@ class MainActivity : ComponentActivity() {
                                             displayName = displayName,
                                             bio = bio,
                                             isPrivate = isPrivate,
-                                            newProfilePhotoUri = newProfilePhotoUri
+                                            newProfilePhotoBytes = newProfilePhotoBytes
                                         )
                                     }
                                     isSavingSettings = false
@@ -153,6 +188,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onLogout = {
+                                buildGoogleSignInClient(this@MainActivity).signOut()
                                 FirebaseAuth.getInstance().signOut()
                                 signedInUserId = null
                                 currentPage = 0
@@ -273,6 +309,7 @@ class MainActivity : ComponentActivity() {
                             mockFriends = friends,
                             profileUserId = selectedProfileUserId,
                             currentUserId = currentUserId,
+                            profileRefreshKey = settingsRefreshKey,
                             currentPage = currentPage,
                             onOpenFollowers = { selectedProfileSubScreen = ProfileSubScreen.Followers },
                             onOpenFollowing = { selectedProfileSubScreen = ProfileSubScreen.Following },
@@ -365,6 +402,7 @@ class MainActivity : ComponentActivity() {
                         )
                         is ProfileSubScreen.PostDetail -> NightLifeProfilePostDetailScreen(
                             profileUserId = selectedProfileUserId,
+                            currentUserId = currentUserId,
                             postId = subScreen.postId,
                             currentPage = currentPage,
                             onBack = { selectedProfileSubScreen = ProfileSubScreen.None },
@@ -427,8 +465,8 @@ class MainActivity : ComponentActivity() {
         val context = LocalContext.current
         LaunchedEffect(activeUserId, refreshKey) {
             withContext(Dispatchers.IO) {
-                val app = context.applicationContext as? NightlifeApplication ?: return@withContext
                 try {
+                    val app = context.applicationContext as? NightlifeApplication
                     val firestore = FirebaseFirestore.getInstance()
                     val currentUser = if (!activeUserId.isNullOrBlank()) {
                         val remoteCurrentDoc = runCatching {
@@ -450,9 +488,13 @@ class MainActivity : ComponentActivity() {
                     } else {
                         null
                     }
-                    // Firebase-first fetches also hydrate Room cache for quick subsequent reads.
-                    val venues = app.venueRepository.getAll()
-                    val ticketListings = app.ticketListingRepository.getAll()
+                    // Firebase is source of truth for auth/social; Room powers local venue/store cache.
+                    val venues = runCatching {
+                        app?.venueRepository?.getAll() ?: emptyList()
+                    }.getOrElse { emptyList() }
+                    val ticketListings = runCatching {
+                        app?.ticketListingRepository?.getAll() ?: emptyList()
+                    }.getOrElse { emptyList() }
                     val friends = if (currentUser != null) {
                         val currentUserIds = mutableSetOf(currentUser.id)
                         runCatching {
@@ -474,7 +516,21 @@ class MainActivity : ComponentActivity() {
                             }.getOrDefault(emptyList())
                         }
 
-                        val friendIds = firebaseFriendships.mapNotNull { it.getString("friendId") }.distinct()
+                        val acceptedRequestTargets = currentUserIds.flatMap { userId ->
+                            runCatching {
+                                Tasks.await(
+                                    firestore.collection("friend_requests")
+                                        .whereEqualTo("fromUserId", userId)
+                                        .whereEqualTo("accepted", true)
+                                        .get()
+                                ).documents.mapNotNull { it.getString("toUserId") }
+                            }.getOrDefault(emptyList())
+                        }
+
+                        val friendIds = (
+                            firebaseFriendships.mapNotNull { it.getString("friendId") } +
+                                acceptedRequestTargets
+                            ).distinct()
                         friendIds.mapNotNull { friendId ->
                             val remoteFriendByLocalId = runCatching {
                                 Tasks.await(
@@ -491,14 +547,10 @@ class MainActivity : ComponentActivity() {
                         }
                     } else emptyList()
                     val myTickets = if (currentUser != null) {
-                        app.ticketRepository.getByUserId(currentUser.id.toString())
-                    } else {
-                        emptyList()
-                    }
-                    if (currentUser != null) {
-                        // Keep "where users are going" in sync even if UI reads it later from Room.
-                        app.goingRepository.getByUserId(currentUser.id.toString())
-                    }
+                        runCatching {
+                            app?.ticketRepository?.getByUserId(currentUser.id) ?: emptyList()
+                        }.getOrElse { emptyList() }
+                    } else emptyList()
                     appData = AppData(
                         currentUser = currentUser,
                         venues = venues,
@@ -521,7 +573,7 @@ class MainActivity : ComponentActivity() {
         val displayName = doc.getString("displayName")
         val bio = doc.getString("bio")
         val avatarUrl = doc.getString("avatarUrl")
-        val isPrivate = doc.getBoolean("isPrivate") ?: false
+        val isPrivate = doc.getBoolean("isPrivate") ?: true
         val userType = doc.getString("userType") ?: "standard"
         val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
         val updatedAt = doc.getLong("updatedAt")
@@ -544,11 +596,13 @@ class MainActivity : ComponentActivity() {
         onSignedIn: (String) -> Unit
     ) {
         val context = LocalContext.current
-        val app = LocalContext.current.applicationContext as NightlifeApplication
         val firebaseAuth = FirebaseAuth.getInstance()
         val firestore = FirebaseFirestore.getInstance()
         val firebaseStorage = FirebaseStorage.getInstance()
         val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val googleSignInClient = remember {
+            buildGoogleSignInClient(context)
+        }
         var isRegisterMode by remember { mutableStateOf(false) }
         var email by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
@@ -557,9 +611,30 @@ class MainActivity : ComponentActivity() {
         var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
         var error by remember { mutableStateOf<String?>(null) }
         val imagePickerLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.GetContent()
+            contract = ActivityResultContracts.PickVisualMedia()
         ) { uri ->
             selectedPhotoUri = uri
+        }
+        val googleSignInLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            scope.launch {
+                val authResult = withContext(Dispatchers.IO) {
+                    signInWithGoogleResult(
+                        result = result,
+                        firebaseAuth = firebaseAuth,
+                        firestore = firestore
+                    )
+                }
+                when (authResult) {
+                    is AuthResult.Error -> error = authResult.message
+                    is AuthResult.Success -> {
+                        error = null
+                        selectedPhotoUri = null
+                        onSignedIn(authResult.userId)
+                    }
+                }
+            }
         }
 
         Column(
@@ -604,7 +679,13 @@ class MainActivity : ComponentActivity() {
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
-                    onClick = { imagePickerLauncher.launch("image/*") },
+                    onClick = {
+                        imagePickerLauncher.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (selectedPhotoUri == null) "Add profile photo" else "Change profile photo")
@@ -648,10 +729,10 @@ class MainActivity : ComponentActivity() {
                                     val normalizedDisplayName = displayName.trim().takeIf { it.isNotBlank() }
                                     val normalizedBio = bio.trim().takeIf { it.isNotBlank() }
                                     val avatarUrl = selectedPhotoUri?.let { uri ->
+                                        val avatarBytes = readUriBytes(context, uri) ?: return@let null
                                         uploadAuthAvatarToStorage(
-                                            context = context,
                                             firebaseStorage = firebaseStorage,
-                                            sourceUri = uri,
+                                            photoBytes = avatarBytes,
                                             firebaseUid = firebaseUid
                                         )
                                     }
@@ -667,7 +748,7 @@ class MainActivity : ComponentActivity() {
                                                         "displayName" to normalizedDisplayName,
                                                         "bio" to normalizedBio,
                                                         "avatarUrl" to avatarUrl,
-                                                        "isPrivate" to false,
+                                                        "isPrivate" to true,
                                                         "userType" to "standard",
                                                         "createdAt" to now,
                                                         "updatedAt" to now
@@ -678,33 +759,6 @@ class MainActivity : ComponentActivity() {
                                         // Firestore profile doc is best effort; auth is the source of truth.
                                     }
 
-                                    val existing = app.userRepository.getUserById(localUserId.toString())
-                                    if (existing == null) {
-                                        app.userRepository.addUser(
-                                            User(
-                                                id = localUserId.toString(),
-                                                email = normalizedEmail,
-                                                passwordHash = "firebase_auth",
-                                                displayName = normalizedDisplayName,
-                                                bio = normalizedBio,
-                                                avatarUrl = avatarUrl,
-                                                isPrivate = false,
-                                                userType = "standard",
-                                                createdAt = now,
-                                                updatedAt = now
-                                            )
-                                        )
-                                    } else {
-                                        app.userRepository.updateUser(
-                                            existing.copy(
-                                                email = normalizedEmail,
-                                                displayName = normalizedDisplayName ?: existing.displayName,
-                                                bio = normalizedBio ?: existing.bio,
-                                                avatarUrl = avatarUrl ?: existing.avatarUrl,
-                                                updatedAt = now
-                                            )
-                                        )
-                                    }
                                     AuthResult.Success(localUserId.toString())
                                 } catch (e: FirebaseAuthUserCollisionException) {
                                     AuthResult.Error("Email already in use.")
@@ -749,38 +803,9 @@ class MainActivity : ComponentActivity() {
                                     val firestoreDisplayName = userDoc?.getString("displayName")
                                     val firestoreBio = userDoc?.getString("bio")
                                     val firestoreAvatarUrl = userDoc?.getString("avatarUrl")
-                                    val firestoreIsPrivate = userDoc?.getBoolean("isPrivate") ?: false
+                                    val firestoreIsPrivate = userDoc?.getBoolean("isPrivate") ?: true
                                     val firestoreUserType = userDoc?.getString("userType") ?: "standard"
                                     val firestoreEmail = userDoc?.getString("email") ?: normalizedEmail
-                                    val existing = app.userRepository.getUserById(localUserId.toString())
-                                    if (existing == null) {
-                                        app.userRepository.addUser(
-                                            User(
-                                                id = localUserId.toString(),
-                                                email = firestoreEmail,
-                                                passwordHash = "firebase_auth",
-                                                displayName = firestoreDisplayName,
-                                                bio = firestoreBio,
-                                                avatarUrl = firestoreAvatarUrl,
-                                                isPrivate = firestoreIsPrivate,
-                                                userType = firestoreUserType,
-                                                createdAt = now,
-                                                updatedAt = now
-                                            )
-                                        )
-                                    } else {
-                                        app.userRepository.updateUser(
-                                            existing.copy(
-                                                email = firestoreEmail,
-                                                displayName = firestoreDisplayName ?: existing.displayName,
-                                                bio = firestoreBio ?: existing.bio,
-                                                avatarUrl = firestoreAvatarUrl ?: existing.avatarUrl,
-                                                isPrivate = firestoreIsPrivate,
-                                                userType = firestoreUserType,
-                                                updatedAt = now
-                                            )
-                                        )
-                                    }
                                     AuthResult.Success(localUserId.toString())
                                 } catch (e: FirebaseAuthInvalidUserException) {
                                     val message = when (e.errorCode) {
@@ -830,21 +855,106 @@ class MainActivity : ComponentActivity() {
                     else "No account? Create one"
                 )
             }
+            if (!isRegisterMode) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        error = null
+                        googleSignInClient.signOut()
+                            .addOnCompleteListener {
+                                googleSignInLauncher.launch(googleSignInClient.signInIntent)
+                            }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Continue with Google")
+                }
+            }
         }
-    }
-
-    private suspend fun removeLegacySampleUsers() {
-        val app = application as? NightlifeApplication ?: return
-        try {
-            val demoEmails = setOf("sample@example.com", "alex@example.com")
-            app.userRepository.getAllUsers()
-                .filter { it.email in demoEmails }
-                .forEach { app.userRepository.deleteUser(it) }
-        } catch (_: Exception) { }
     }
 
     private fun uuidFromFirebaseUid(firebaseUid: String): String {
         return UUID.nameUUIDFromBytes(firebaseUid.toByteArray()).toString()
+    }
+
+    private suspend fun restoreSessionUserId(user: FirebaseUser?): String? {
+        if (user == null) return null
+        // FirebaseAuth.currentUser being non-null is enough to restore local session state.
+        // Token fetch can race right after sign-in and briefly fail, which forced a second sign-in.
+        return uuidFromFirebaseUid(user.uid)
+    }
+
+    private fun buildGoogleSignInClient(context: android.content.Context): GoogleSignInClient {
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(context.getString(R.string.default_web_client_id))
+            .requestEmail()
+            .build()
+        return GoogleSignIn.getClient(context, gso)
+    }
+
+    private suspend fun signInWithGoogleResult(
+        result: ActivityResult,
+        firebaseAuth: FirebaseAuth,
+        firestore: FirebaseFirestore
+    ): AuthResult {
+        return try {
+            if (result.resultCode != RESULT_OK) {
+                return AuthResult.Error("Google sign-in was cancelled.")
+            }
+            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+            val account = task.getResult(ApiException::class.java)
+                ?: return AuthResult.Error("No Google account selected.")
+            val idToken = account.idToken
+                ?: return AuthResult.Error("Google sign-in token was missing.")
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            Tasks.await(firebaseAuth.signInWithCredential(credential))
+            val firebaseUid = firebaseAuth.currentUser?.uid
+                ?: return AuthResult.Error("No Firebase user found.")
+            val now = System.currentTimeMillis()
+            val localUserId = uuidFromFirebaseUid(firebaseUid)
+            val existingDoc = runCatching {
+                Tasks.await(firestore.collection("users").document(firebaseUid).get())
+            }.getOrNull()
+            val existingEmail = existingDoc?.getString("email")
+            val existingDisplayName = existingDoc?.getString("displayName")
+            val existingBio = existingDoc?.getString("bio")
+            val existingAvatarUrl = existingDoc?.getString("avatarUrl")
+            val existingIsPrivate = existingDoc?.getBoolean("isPrivate") ?: true
+            val existingUserType = existingDoc?.getString("userType") ?: "standard"
+            val existingCreatedAt = existingDoc?.getLong("createdAt")
+            val email = firebaseAuth.currentUser?.email ?: existingEmail
+            if (email.isNullOrBlank()) {
+                return AuthResult.Error("Google account did not provide an email.")
+            }
+            val displayName = firebaseAuth.currentUser?.displayName ?: existingDisplayName
+            val avatarUrl = firebaseAuth.currentUser?.photoUrl?.toString() ?: existingAvatarUrl
+            runCatching {
+                Tasks.await(
+                    firestore.collection("users")
+                        .document(firebaseUid)
+                        .set(
+                            mapOf(
+                                "firebaseUid" to firebaseUid,
+                                "localUserId" to localUserId,
+                                "email" to email,
+                                "displayName" to displayName,
+                                "bio" to existingBio,
+                                "avatarUrl" to avatarUrl,
+                                "isPrivate" to existingIsPrivate,
+                                "userType" to existingUserType,
+                                "createdAt" to (existingCreatedAt ?: now),
+                                "updatedAt" to now
+                            ),
+                            SetOptions.merge()
+                        )
+                )
+            }
+            AuthResult.Success(localUserId)
+        } catch (e: ApiException) {
+            AuthResult.Error("Google sign-in failed (${e.statusCode}).")
+        } catch (e: Exception) {
+            AuthResult.Error(e.message ?: "Google sign-in failed.")
+        }
     }
 
     private sealed interface AuthResult {
@@ -853,20 +963,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun uploadAuthAvatarToStorage(
-        context: android.content.Context,
         firebaseStorage: FirebaseStorage,
-        sourceUri: Uri,
+        photoBytes: ByteArray,
         firebaseUid: String
     ): String? {
         return try {
-            val bytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() } ?: return null
-            val remotePath = "profile_photos/$firebaseUid/avatar_${System.currentTimeMillis()}.jpg"
+            val remotePath = "auth_avatars/$firebaseUid/avatar_${System.currentTimeMillis()}.jpg"
             val ref = firebaseStorage.reference.child(remotePath)
-            Tasks.await(ref.putBytes(bytes))
+            Tasks.await(ref.putBytes(photoBytes))
             Tasks.await(ref.downloadUrl).toString()
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun readUriBytes(
+        context: android.content.Context,
+        sourceUri: Uri
+    ): ByteArray? {
+        return runCatching {
+            context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+        }.getOrNull()
     }
 
     private suspend fun updateUserSettings(
@@ -874,32 +991,36 @@ class MainActivity : ComponentActivity() {
         displayName: String?,
         bio: String?,
         isPrivate: Boolean,
-        newProfilePhotoUri: Uri?
+        newProfilePhotoBytes: ByteArray?
     ): Boolean {
-        val app = application as? NightlifeApplication ?: return false
-        val existing = app.userRepository.getUserById(localUserId) ?: return false
+        val app = application as? NightlifeApplication
         val now = System.currentTimeMillis()
         val firebaseUid = FirebaseAuth.getInstance().currentUser?.uid
-        val avatarUrl = if (newProfilePhotoUri != null && !firebaseUid.isNullOrBlank()) {
+        val firestore = FirebaseFirestore.getInstance()
+        val currentDoc = runCatching {
+            if (!firebaseUid.isNullOrBlank()) {
+                Tasks.await(firestore.collection("users").document(firebaseUid).get())
+            } else {
+                Tasks.await(
+                    firestore.collection("users")
+                        .whereEqualTo("localUserId", localUserId)
+                        .limit(1)
+                        .get()
+                ).documents.firstOrNull()
+            }
+        }.getOrNull()
+        val existingAvatarUrl = currentDoc?.getString("avatarUrl")
+        val avatarUrl = if (newProfilePhotoBytes != null && !firebaseUid.isNullOrBlank()) {
             uploadAuthAvatarToStorage(
-                context = this,
                 firebaseStorage = FirebaseStorage.getInstance(),
-                sourceUri = newProfilePhotoUri,
+                photoBytes = newProfilePhotoBytes,
                 firebaseUid = firebaseUid
-            ) ?: existing.avatarUrl
+            ) ?: existingAvatarUrl
         } else {
-            existing.avatarUrl
+            existingAvatarUrl
         }
-        val updatedUser = existing.copy(
-            displayName = displayName,
-            bio = bio,
-            avatarUrl = avatarUrl,
-            isPrivate = isPrivate,
-            updatedAt = now
-        )
-        app.userRepository.updateUser(updatedUser)
-        runCatching {
-            val firestore = FirebaseFirestore.getInstance()
+
+        val firestoreUpdated = runCatching {
             val docs = Tasks.await(
                 firestore
                     .collection("users")
@@ -925,7 +1046,23 @@ class MainActivity : ComponentActivity() {
                     )
                 )
             }
+            true
+        }.getOrDefault(false)
+
+        // Room cache update is best-effort and isolated from sign-in/profile correctness.
+        runCatching {
+            val existingLocal = app?.userRepository?.getUserById(localUserId) ?: return@runCatching
+            app.userRepository.updateUser(
+                existingLocal.copy(
+                    displayName = displayName,
+                    bio = bio,
+                    avatarUrl = avatarUrl,
+                    isPrivate = isPrivate,
+                    updatedAt = now
+                )
+            )
         }
-        return true
+
+        return firestoreUpdated
     }
 }

@@ -1,0 +1,33 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Post images uploaded by your app:
+    // path format: profile_posts/{firebaseUid}/post_<timestamp>.jpg
+    match /profile_posts/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Optional: auth avatar uploads if you use auth_avatars/{uid}/...
+    match /auth_avatars/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Legacy avatar path support for existing uploaded profile photos.
+    match /profile_photos/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Everything else denied
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

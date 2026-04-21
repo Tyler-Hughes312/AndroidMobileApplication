@@ -14,9 +14,8 @@ package com.yourapp
 
 import android.app.Application
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -43,10 +42,17 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FloatingActionButton
@@ -62,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,22 +84,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import com.yourapp.database.NightlifeApplication
 import com.yourapp.model.Friend
 import androidx.compose.runtime.produceState
 import com.yourapp.model.Venue
+import com.yourapp.viewmodel.ChatViewModel
+import com.yourapp.viewmodel.ChatViewModelFactory
 import com.yourapp.viewmodel.ProfileViewModel
 import com.yourapp.viewmodel.ProfileViewModelFactory
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.yourapp.ui.theme.NightLifeStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,6 +113,7 @@ fun NightLifeProfileScreen(
     mockFriends: List<Friend> = emptyList(),
     profileUserId: String?,
     currentUserId: String? = null,
+    profileRefreshKey: Int = 0,
     currentPage: Int = 4,
     onOpenFollowers: () -> Unit = {},
     onOpenFollowing: () -> Unit = {},
@@ -115,20 +129,28 @@ fun NightLifeProfileScreen(
     val app = LocalContext.current.applicationContext as NightlifeApplication
     val appData = LocalAppData.current
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
+    val chatViewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
     val profileUser = viewModel.profileUser.collectAsState(initial = null).value
     val posts = viewModel.postsWithCover.collectAsState(initial = emptyList()).value
     val postCount = viewModel.postCount.collectAsState(initial = 0).value
     val followerCount = viewModel.followerCount.collectAsState(initial = 0).value
     val followingCount = viewModel.followingCount.collectAsState(initial = 0).value
+    val canViewPrivateContent = viewModel.canViewPrivateContent.collectAsState(initial = true).value
+    val isViewingOwnProfile = viewModel.isViewingOwnProfile.collectAsState(initial = false).value
+    val isFollowingProfile = viewModel.isFollowingProfile.collectAsState(initial = false).value
+    val hasPendingFollowRequest = viewModel.hasPendingFollowRequest.collectAsState(initial = false).value
+    val followActionInProgress = viewModel.followActionInProgress.collectAsState(initial = false).value
+    val pendingRequests = chatViewModel.pendingFriendRequests.collectAsState(initial = emptyList()).value
+    var shouldLoadDeferredSections by remember(profileUserId, currentUserId) { mutableStateOf(false) }
     val activeVenue by produceState<Venue?>(initialValue = null, profileUserId, appData.venues) {
+        if (!shouldLoadDeferredSections) {
+            value = null
+            return@produceState
+        }
         value = withContext(Dispatchers.IO) {
-            if (profileUserId.isNullOrBlank()) {
-                null
-            } else {
-                val latestGoing = app
-                    .goingRepository
-                    .getByUserId(profileUserId)
-                    .maxByOrNull { it.createdAt }
+            if (profileUserId.isNullOrBlank()) null
+            else {
+                val latestGoing = app.goingRepository.getByUserId(profileUserId).maxByOrNull { it.createdAt }
                 appData.venues.firstOrNull { it.id == latestGoing?.venueId }
             }
         }
@@ -138,15 +160,30 @@ fun NightLifeProfileScreen(
     var showAddPostSheet by remember { mutableStateOf(false) }
     val canCreatePost = !currentUserId.isNullOrBlank() && currentUserId == profileUserId
 
-    LaunchedEffect(profileUserId) {
-        if (!profileUserId.isNullOrBlank()) viewModel.loadProfile(profileUserId)
+    LaunchedEffect(profileUserId, currentUserId, profileRefreshKey) {
+        if (!profileUserId.isNullOrBlank()) {
+            viewModel.loadProfile(
+                profileUserId,
+                viewerUserId = resolveProfileViewerId(currentUserId)
+            )
+        }
+    }
+    LaunchedEffect(profileUserId, currentUserId, profileRefreshKey) {
+        shouldLoadDeferredSections = false
+        delay(300)
+        shouldLoadDeferredSections = true
+    }
+    LaunchedEffect(currentUserId, profileUserId) {
+        if (shouldLoadDeferredSections && !currentUserId.isNullOrBlank() && currentUserId == profileUserId) {
+            chatViewModel.loadPendingFriendRequests(currentUserId)
+        }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = "Settings")
@@ -158,7 +195,7 @@ fun NightLifeProfileScreen(
             if (canCreatePost) {
                 FloatingActionButton(
                     onClick = { showAddPostSheet = true },
-                    containerColor = Color(0xFF7C3AED),
+                    containerColor = NightLifeStyle.Accent,
                     contentColor = Color.White
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = "Add post")
@@ -168,7 +205,7 @@ fun NightLifeProfileScreen(
 
         bottomBar = {
             BottomAppBar(
-                containerColor = Color.White
+                containerColor = NightLifeStyle.Surface
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -180,7 +217,7 @@ fun NightLifeProfileScreen(
                         Icon(
                             Icons.Filled.Home,
                             contentDescription = "Home",
-                            tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 0) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
 
@@ -188,7 +225,7 @@ fun NightLifeProfileScreen(
                         Icon(
                             Icons.Filled.Email,
                             contentDescription = "Chats",
-                            tint = if (currentPage == 1) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 1) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
 
@@ -196,7 +233,7 @@ fun NightLifeProfileScreen(
                         Icon(
                             imageVector = Icons.Filled.Place,
                             contentDescription = "Map",
-                            tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Blue
+                            tint = if (currentPage == 2) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
 
@@ -204,7 +241,7 @@ fun NightLifeProfileScreen(
                         Icon(
                             Icons.Filled.ShoppingCart,
                             contentDescription = "Store",
-                            tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 3) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
 
@@ -212,7 +249,7 @@ fun NightLifeProfileScreen(
                         Icon(
                             Icons.Filled.Person,
                             contentDescription = "Profile",
-                            tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 4) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                 }
@@ -224,22 +261,31 @@ fun NightLifeProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFFF1F5F9))
+                .background(NightLifeStyle.ScreenBackground)
         ) {
             item {
                 Column(modifier = Modifier.padding(24.dp)) {
                     Box(
                         modifier = Modifier
                             .size(72.dp)
+                            .clip(CircleShape)
                             .background(Color(0xFFE2E8F0), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = (profileUser?.displayName?.firstOrNull()?.uppercase() ?: "P"),
-                            color = Color(0xFF334155),
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (!profileUser?.avatarUrl.isNullOrBlank()) {
+                            BackendPhoto(
+                                source = profileUser?.avatarUrl,
+                                contentDescription = "Profile photo",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = (profileUser?.displayName?.firstOrNull()?.uppercase() ?: "P"),
+                                color = Color(0xFF334155),
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     val displayName = profileUser?.displayName
@@ -270,6 +316,33 @@ fun NightLifeProfileScreen(
                             modifier = Modifier.padding(top = 6.dp)
                         )
                     }
+                    if (!currentUserId.isNullOrBlank() && !profileUserId.isNullOrBlank() && !isViewingOwnProfile) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val followButtonLabel = when {
+                            followActionInProgress -> "Please wait..."
+                            isFollowingProfile -> "Unfollow"
+                            hasPendingFollowRequest -> "Cancel Request"
+                            else -> "Follow"
+                        }
+                        Button(
+                            onClick = {
+                                if (isFollowingProfile || hasPendingFollowRequest) {
+                                    viewModel.unfollowProfile(
+                                        profileUserId = profileUserId,
+                                        viewerUserId = currentUserId
+                                    )
+                                } else {
+                                    viewModel.followProfile(
+                                        profileUserId = profileUserId,
+                                        viewerUserId = currentUserId
+                                    )
+                                }
+                            },
+                            enabled = !followActionInProgress
+                        ) {
+                            Text(followButtonLabel)
+                        }
+                    }
                 }
             }
             item {
@@ -291,101 +364,171 @@ fun NightLifeProfileScreen(
                     }
                 }
             }
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .background(Color(0xFF6366F1), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                ) {
-                    Text(
-                        text = "Where they are going tonight",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    if (activeVenue == null) {
-                        Text(
-                            text = "No spots selected for tonight yet.",
-                            color = Color(0xFFE0E7FF),
-                            fontSize = 13.sp
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = activeVenue!!.name,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = activeVenue!!.address ?: "Address unavailable",
-                                    color = Color(0xFFE0E7FF),
-                                    fontSize = 12.sp
-                                )
-                            }
-                            Button(onClick = { onOpenBarDetails(activeVenue!!.id) }) {
-                                Text("Open")
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                Text(
-                    text = "Posts",
-                    color = Color(0xFF1E293B),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
-                )
-            }
-            if (posts.isEmpty()) {
+            if (!currentUserId.isNullOrBlank() && currentUserId == profileUserId) {
                 item {
-                    Text(
-                        text = "No posts yet.",
-                        color = Color.Gray,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-            } else {
-                items(posts.chunked(3)) { row ->
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .background(Color.White, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
-                        row.forEach { postWithCover ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .aspectRatio(1f)
-                                    .background(Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
-                                    .clickable { onOpenPostDetail(postWithCover.post.id) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                BackendPhoto(
-                                    source = postWithCover.coverPhotoUrl,
-                                    contentDescription = "Post cover photo",
+                        Text(
+                            text = "Follow Requests",
+                            color = Color(0xFF1E293B),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        if (pendingRequests.isEmpty()) {
+                            Text(
+                                text = "No pending follow requests.",
+                                color = Color.Gray,
+                                fontSize = 13.sp
+                            )
+                        } else {
+                            pendingRequests.forEach { request ->
+                                Row(
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(8.dp))
-                                )
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = request.fromUserDisplayName,
+                                            color = Color(0xFF1E293B),
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        if (request.fromUserEmail.isNotBlank()) {
+                                            Text(
+                                                text = request.fromUserEmail,
+                                                color = Color.Gray,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Button(onClick = {
+                                            chatViewModel.approveFriendRequest(currentUserId, request)
+                                        }) { Text("Approve") }
+                                        Button(onClick = {
+                                            chatViewModel.denyFriendRequest(currentUserId, request)
+                                        }) { Text("Deny") }
+                                    }
+                                }
                             }
                         }
-                        repeat(3 - row.size) {
-                            Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            if (canViewPrivateContent) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .background(Color(0xFF6366F1), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = "Where they are going tonight",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        if (activeVenue == null) {
+                            Text(
+                                text = "No spots selected for tonight yet.",
+                                color = Color(0xFFE0E7FF),
+                                fontSize = 13.sp
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = activeVenue!!.name,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = activeVenue!!.address ?: "Address unavailable",
+                                        color = Color(0xFFE0E7FF),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Button(onClick = { onOpenBarDetails(activeVenue!!.id) }) {
+                                    Text("Open")
+                                }
+                            }
                         }
                     }
+                }
+                item {
+                    Text(
+                        text = "Posts",
+                        color = Color(0xFF1E293B),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
+                    )
+                }
+                if (posts.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No posts yet.",
+                            color = Color.Gray,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                } else {
+                    items(posts.chunked(3)) { row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            row.forEach { postWithCover ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .background(Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                        .clickable { onOpenPostDetail(postWithCover.post.id) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    BackendPhoto(
+                                        source = postWithCover.coverPhotoUrl,
+                                        contentDescription = "Post cover photo",
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                }
+                            }
+                            repeat(3 - row.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            } else if (profileUser?.isPrivate == true) {
+                item {
+                    Text(
+                        text = "This private profile requires approved follow to view location and posts.",
+                        color = Color.Gray,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
+                    )
                 }
             }
         }
@@ -393,19 +536,32 @@ fun NightLifeProfileScreen(
 
     if (showAddPostSheet && canCreatePost && !currentUserId.isNullOrBlank()) {
         AddPostSheet(
+            venues = appData.venues,
             onDismiss = { showAddPostSheet = false },
-            onSubmit = { caption, selectedImageUri ->
+            onSubmit = { caption, selectedImageUris, taggedVenue ->
                 scope.launch {
-                    val storedPath = uploadPhotoToFirebaseStorage(
-                        context = app,
-                        sourceUri = selectedImageUri,
-                        userId = currentUserId ?: ""
+                    Log.d(
+                        "NightLifeProfileScreen",
+                        "Submitting post (photoCount=${selectedImageUris.size}, captionLength=${caption.length})"
                     )
+                    val storedPaths = selectedImageUris.mapNotNull { imageUri ->
+                        uploadPhotoToFirebaseStorage(
+                            context = app,
+                            sourceUri = imageUri,
+                            userId = currentUserId ?: ""
+                        )
+                    }
                     viewModel.createPost(
                         profileUserId = currentUserId,
                         caption = caption,
-                        storedImagePath = storedPath
+                        taggedVenueId = taggedVenue?.id,
+                        taggedVenueName = taggedVenue?.name,
+                        storedImagePaths = storedPaths
                     ) { created ->
+                        Log.d(
+                            "NightLifeProfileScreen",
+                            "createPost completion result=$created"
+                        )
                         if (created) showAddPostSheet = false
                     }
                 }
@@ -488,6 +644,7 @@ fun NightLifeProfileFollowingScreen(
 @Composable
 fun NightLifeProfilePostDetailScreen(
     profileUserId: String?,
+    currentUserId: String?,
     postId: Long,
     currentPage: Int = 4,
     onBack: () -> Unit,
@@ -499,25 +656,37 @@ fun NightLifeProfilePostDetailScreen(
     onOpenSettings: () -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as Application
+    val appData = LocalAppData.current
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
-    val post = viewModel.selectedPost.collectAsState(initial = null).value
-    val photos = viewModel.photosForSelectedPost.collectAsState(initial = emptyList()).value
-    LaunchedEffect(profileUserId) {
-        if (!profileUserId.isNullOrBlank()) viewModel.loadProfile(profileUserId)
+    val profileUser = viewModel.profileUser.collectAsState(initial = null).value
+    val postsWithCover = viewModel.postsWithCover.collectAsState(initial = emptyList()).value
+    val inlineCommentInput = remember { mutableStateMapOf<Long, String>() }
+    val postDetailScope = rememberCoroutineScope()
+    LaunchedEffect(profileUserId, currentUserId) {
+        if (!profileUserId.isNullOrBlank()) {
+            viewModel.loadProfile(
+                profileUserId,
+                viewerUserId = resolveProfileViewerId(currentUserId)
+            )
+        }
     }
-    LaunchedEffect(postId) {
-        viewModel.loadPostDetail(postId)
+    val selectedIndex = postsWithCover.indexOfFirst { it.post.id == postId }.coerceAtLeast(0)
+    val activeUserId = FirebaseAuth.getInstance().currentUser?.uid ?: currentUserId
+    val activeDisplayName = appData.currentUser?.displayName
+        ?: appData.currentUser?.email?.substringBefore("@")
+        ?: "NightLife User"
+    val orderedFeed = if (postsWithCover.isNotEmpty() && selectedIndex in postsWithCover.indices) {
+        postsWithCover.drop(selectedIndex) + postsWithCover.take(selectedIndex)
+    } else {
+        postsWithCover
     }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Post detail") },
+                title = { Text("Posts") },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
                 navigationIcon = {
-                    Button(onClick = {
-                        viewModel.clearPostDetail()
-                        onBack()
-                    }) {
+                    Button(onClick = onBack) {
                         Text("Back")
                     }
                 },
@@ -543,45 +712,180 @@ fun NightLifeProfilePostDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFFF1F5F9))
+                .background(Color.White)
         ) {
-            item {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(
-                        text = post?.caption?.takeIf { it.isNotBlank() } ?: "(No caption)",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E293B)
-                    )
-                    post?.let {
-                        Text(
-                            text = formatEpochMillis(it.createdAt),
-                            color = Color.Gray,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                }
-            }
-            if (photos.isEmpty()) {
+            if (orderedFeed.isEmpty()) {
                 item {
                     Text(
-                        text = "No photos for this post.",
+                        text = "No posts yet.",
                         color = Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
             } else {
-                items(photos, key = { it.id }) { photo ->
-                    BackendPhoto(
-                        source = photo.thumbnailUrl ?: photo.url,
-                        contentDescription = "Post photo",
+                items(orderedFeed, key = { it.post.id }) { postWithCover ->
+                    val post = postWithCover.post
+                    var commentsForPost by remember(post.id) { mutableStateOf<List<PostCommentUi>>(emptyList()) }
+                    var likedByCurrentUser by remember(post.id, activeUserId) { mutableStateOf(false) }
+                    var likeCount by remember(post.id) { mutableStateOf(0) }
+                    var isSubmittingComment by remember(post.id) { mutableStateOf(false) }
+
+                    LaunchedEffect(post.id, activeUserId) {
+                        val loaded = withContext(Dispatchers.IO) {
+                            loadPostSocialState(post.id, activeUserId)
+                        }
+                        likedByCurrentUser = loaded.likedByCurrentUser
+                        likeCount = loaded.likeCount
+                    }
+
+                    LaunchedEffect(post.id) {
+                        commentsForPost = withContext(Dispatchers.IO) { loadPostComments(post.id) }
+                    }
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(220.dp)
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                    )
+                            .padding(bottom = 14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        shape = RoundedCornerShape(0.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = profileUser?.displayName ?: "NightLife User",
+                                color = Color(0xFF0F172A),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        BackendPhoto(
+                            source = postWithCover.coverPhotoUrl,
+                            contentDescription = "Post photo",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(320.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        if (activeUserId.isNullOrBlank()) return@IconButton
+                                        postDetailScope.launch {
+                                            val updated = withContext(Dispatchers.IO) {
+                                                togglePostLike(post.id, activeUserId)
+                                                loadPostSocialState(post.id, activeUserId)
+                                            }
+                                            likedByCurrentUser = updated.likedByCurrentUser
+                                            likeCount = updated.likeCount
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.FavoriteBorder,
+                                        contentDescription = "Like",
+                                        tint = if (likedByCurrentUser) Color(0xFFDC2626) else Color.Black
+                                    )
+                                }
+                            }
+                        }
+                        Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                            Text(
+                                text = when {
+                                    likeCount <= 0 -> "Be the first to like this"
+                                    likeCount == 1 && likedByCurrentUser -> "Liked by you"
+                                    likeCount == 1 -> "1 like"
+                                    likedByCurrentUser -> "Liked by you and ${likeCount - 1} others"
+                                    else -> "$likeCount likes"
+                                },
+                                color = Color(0xFF0F172A),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                            post.caption?.takeIf { it.isNotBlank() }?.let { caption ->
+                                Text(
+                                    text = "${profileUser?.displayName ?: "user"} $caption",
+                                    color = Color(0xFF0F172A),
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            Text(
+                                text = if (commentsForPost.isEmpty()) {
+                                    "No comments yet"
+                                } else {
+                                    "Comments"
+                                },
+                                color = Color(0xFF64748B),
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            commentsForPost.takeLast(2).forEach { comment ->
+                                Text(
+                                    text = "${comment.authorName} ${comment.text}",
+                                    color = Color(0xFF334155),
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(top = 3.dp)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = inlineCommentInput[post.id] ?: "",
+                                    onValueChange = { inlineCommentInput[post.id] = it },
+                                    placeholder = { Text("Add a comment...") },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Button(
+                                    onClick = {
+                                        val newComment = (inlineCommentInput[post.id] ?: "").trim()
+                                        if (newComment.isNotBlank()) {
+                                            postDetailScope.launch {
+                                                isSubmittingComment = true
+                                                withContext(Dispatchers.IO) {
+                                                    addPostComment(
+                                                        profilePostId = post.id,
+                                                        userId = activeUserId,
+                                                        authorName = activeDisplayName,
+                                                        text = newComment
+                                                    )
+                                                }
+                                                commentsForPost = withContext(Dispatchers.IO) {
+                                                    loadPostComments(post.id)
+                                                }
+                                                inlineCommentInput[post.id] = ""
+                                                isSubmittingComment = false
+                                            }
+                                        }
+                                    }
+                                    ,
+                                    enabled = !isSubmittingComment
+                                ) {
+                                    Text(if (isSubmittingComment) "Posting..." else "Post")
+                                }
+                            }
+                            Text(
+                                text = formatEpochMillis(post.createdAt),
+                                color = Color(0xFF94A3B8),
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -737,19 +1041,26 @@ private fun formatEpochMillis(epochMillis: Long): String {
     return formatter.format(Date(epochMillis))
 }
 
+internal fun resolveProfileViewerId(currentUserId: String?): String? {
+    return currentUserId?.takeIf { it.isNotBlank() }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddPostSheet(
+    venues: List<Venue>,
     onDismiss: () -> Unit,
-    onSubmit: (caption: String, selectedImageUri: Uri) -> Unit
+    onSubmit: (caption: String, selectedImageUris: List<Uri>, taggedVenue: Venue?) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var caption by remember { mutableStateOf("") }
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedImageUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var venueMenuExpanded by remember { mutableStateOf(false) }
+    var selectedVenue by remember { mutableStateOf<Venue?>(null) }
     val pickImageLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        selectedImageUri = uri
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 8)
+    ) { uris ->
+        selectedImageUris = uris
     }
 
     ModalBottomSheet(
@@ -770,20 +1081,32 @@ private fun AddPostSheet(
             )
             Spacer(modifier = Modifier.height(10.dp))
             Button(
-                onClick = { pickImageLauncher.launch("image/*") },
+                onClick = {
+                    pickImageLauncher.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            ActivityResultContracts.PickVisualMedia.ImageOnly
+                        )
+                    )
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (selectedImageUri == null) "Select photo" else "Change photo")
+                Text(if (selectedImageUris.isEmpty()) "Select photos" else "Change photos")
             }
-            selectedImageUri?.let { uri ->
+            if (selectedImageUris.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 BackendPhoto(
-                    source = uri.toString(),
+                    source = selectedImageUris.first().toString(),
                     contentDescription = "Selected post photo",
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(180.dp)
                         .clip(RoundedCornerShape(10.dp))
+                )
+                Text(
+                    text = "${selectedImageUris.size} photo(s) selected",
+                    color = Color(0xFF64748B),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -794,14 +1117,53 @@ private fun AddPostSheet(
                 label = { Text("Caption") },
                 placeholder = { Text("Write a caption...") }
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            ExposedDropdownMenuBox(
+                expanded = venueMenuExpanded,
+                onExpandedChange = { venueMenuExpanded = !venueMenuExpanded }
+            ) {
+                OutlinedTextField(
+                    value = selectedVenue?.name ?: "Tag a bar or club (optional)",
+                    onValueChange = {},
+                    readOnly = true,
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth(),
+                    label = { Text("Tagged venue") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = venueMenuExpanded) }
+                )
+                DropdownMenu(
+                    expanded = venueMenuExpanded,
+                    onDismissRequest = { venueMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("No venue tag") },
+                        onClick = {
+                            selectedVenue = null
+                            venueMenuExpanded = false
+                        }
+                    )
+                    venues.sortedBy { it.name }.forEach { venue ->
+                        DropdownMenuItem(
+                            text = { Text(venue.name) },
+                            onClick = {
+                                selectedVenue = venue
+                                venueMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(12.dp))
             Button(
                 onClick = {
-                    selectedImageUri?.let { uri ->
-                        onSubmit(caption.trim(), uri)
-                    }
+                    Log.d(
+                        "NightLifeProfileScreen",
+                        "Post button tapped (photoCount=${selectedImageUris.size}, captionLength=${caption.trim().length})"
+                    )
+                    onSubmit(caption.trim(), selectedImageUris, selectedVenue)
                 },
-                enabled = selectedImageUri != null,
+                enabled = selectedImageUris.isNotEmpty() || caption.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Post")
@@ -816,14 +1178,9 @@ private fun BackendPhoto(
     contentDescription: String,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val bitmapState = produceState<Bitmap?>(initialValue = null, source) {
-        value = withContext(Dispatchers.IO) { loadBitmapFromSource(context, source) }
-    }
-
-    if (bitmapState.value != null) {
-        Image(
-            bitmap = bitmapState.value!!.asImageBitmap(),
+    if (!source.isNullOrBlank()) {
+        AsyncImage(
+            model = source,
             contentDescription = contentDescription,
             modifier = modifier,
             contentScale = ContentScale.Crop
@@ -835,27 +1192,6 @@ private fun BackendPhoto(
         ) {
             Text("No post photo", color = Color(0xFF64748B), fontSize = 12.sp)
         }
-    }
-}
-
-private fun loadBitmapFromSource(context: Context, source: String?): Bitmap? {
-    if (source.isNullOrBlank()) return null
-    return try {
-        when {
-            source.startsWith("content://") -> {
-                context.contentResolver.openInputStream(Uri.parse(source))?.use { input ->
-                    BitmapFactory.decodeStream(input)
-                }
-            }
-            source.startsWith("http://") || source.startsWith("https://") || source.startsWith("file://") -> {
-                URL(source).openStream().use { input ->
-                    BitmapFactory.decodeStream(input)
-                }
-            }
-            else -> BitmapFactory.decodeFile(source)
-        }
-    } catch (_: Exception) {
-        null
     }
 }
 
@@ -878,11 +1214,115 @@ private fun tryUploadPhotoToFirebaseStorage(
         val app = FirebaseApp.initializeApp(context) ?: return null
         val storage = FirebaseStorage.getInstance(app)
         val bytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() } ?: return null
-        val remotePath = "profile_posts/$userId/post_${System.currentTimeMillis()}.jpg"
+        val storageUserId = FirebaseAuth.getInstance().currentUser?.uid ?: userId
+        val remotePath = "profile_posts/$storageUserId/post_${System.currentTimeMillis()}.jpg"
         val fileRef = storage.reference.child(remotePath)
         Tasks.await(fileRef.putBytes(bytes))
         Tasks.await(fileRef.downloadUrl).toString()
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        Log.e("NightLifeProfileScreen", "Failed to upload selected post photo", error)
         null
+    }
+}
+
+private data class PostCommentUi(
+    val authorName: String,
+    val text: String
+)
+
+private data class PostSocialState(
+    val likedByCurrentUser: Boolean,
+    val likeCount: Int
+)
+
+private fun socialDocId(profilePostId: Long, userId: String): String {
+    return "${profilePostId}_$userId"
+}
+
+private fun loadPostSocialState(profilePostId: Long, currentUserId: String?): PostSocialState {
+    val firestore = FirebaseFirestore.getInstance()
+    val likeDocs = runCatching {
+        Tasks.await(
+            firestore.collection("post_likes")
+                .whereEqualTo("profilePostId", profilePostId)
+                .get()
+        ).documents
+    }.getOrDefault(emptyList())
+    val likedByCurrentUser = if (currentUserId.isNullOrBlank()) {
+        false
+    } else {
+        likeDocs.any { it.getString("userId") == currentUserId }
+    }
+    return PostSocialState(
+        likedByCurrentUser = likedByCurrentUser,
+        likeCount = likeDocs.size
+    )
+}
+
+private fun togglePostLike(profilePostId: Long, currentUserId: String) {
+    val firestore = FirebaseFirestore.getInstance()
+    val id = socialDocId(profilePostId, currentUserId)
+    val ref = firestore.collection("post_likes").document(id)
+    val existing = runCatching { Tasks.await(ref.get()) }.getOrNull()
+    if (existing?.exists() == true) {
+        runCatching { Tasks.await(ref.delete()) }
+    } else {
+        runCatching {
+            Tasks.await(
+                ref.set(
+                    mapOf(
+                        "profilePostId" to profilePostId,
+                        "userId" to currentUserId,
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                )
+            )
+        }
+    }
+}
+
+private fun loadPostComments(profilePostId: Long): List<PostCommentUi> {
+    val firestore = FirebaseFirestore.getInstance()
+    val docs = runCatching {
+        Tasks.await(
+            firestore.collection("post_comments")
+                .whereEqualTo("profilePostId", profilePostId)
+                .get()
+        ).documents
+    }.getOrDefault(emptyList())
+    return docs
+        .sortedBy { it.getLong("createdAt") ?: 0L }
+        .mapNotNull { doc ->
+            val text = doc.getString("text")?.trim().orEmpty()
+            if (text.isBlank()) return@mapNotNull null
+            PostCommentUi(
+                authorName = doc.getString("authorName").orEmpty().ifBlank { "User" },
+                text = text
+            )
+        }
+}
+
+private fun addPostComment(
+    profilePostId: Long,
+    userId: String?,
+    authorName: String,
+    text: String
+) {
+    if (userId.isNullOrBlank() || text.isBlank()) return
+    val firestore = FirebaseFirestore.getInstance()
+    runCatching {
+        Tasks.await(
+            firestore.collection("post_comments")
+                .document()
+                .set(
+                    mapOf(
+                        "profilePostId" to profilePostId,
+                        "userId" to userId,
+                        "authorName" to authorName,
+                        "text" to text,
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                )
+        )
     }
 }

@@ -3,6 +3,21 @@ package com.yourapp
 import com.yourapp.model.TicketListing
 import com.yourapp.model.User
 
+fun matchingTaggedPostsForVenue(
+    posts: List<com.yourapp.repository.ProfilePostWithCover>,
+    venueId: String,
+    venueName: String
+): List<com.yourapp.repository.ProfilePostWithCover> {
+    val normalizedVenueId = venueId.trim()
+    val normalizedVenueName = venueName.trim().lowercase()
+    return posts.filter { postWithCover ->
+        val taggedVenueId = postWithCover.post.taggedVenueId?.trim().orEmpty()
+        val taggedVenueName = postWithCover.post.taggedVenueName?.trim()?.lowercase().orEmpty()
+        (normalizedVenueId.isNotBlank() && taggedVenueId == normalizedVenueId) ||
+            (normalizedVenueName.isNotBlank() && taggedVenueName == normalizedVenueName)
+    }
+}
+
 fun matchingTicketListingsForVenue(
     listings: List<TicketListing>,
     venueName: String
