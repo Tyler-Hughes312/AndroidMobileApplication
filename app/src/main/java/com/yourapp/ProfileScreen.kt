@@ -19,6 +19,10 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -142,6 +146,8 @@ fun NightLifeProfileScreen(
     val followActionInProgress = viewModel.followActionInProgress.collectAsState(initial = false).value
     val pendingRequests = chatViewModel.pendingFriendRequests.collectAsState(initial = emptyList()).value
     var shouldLoadDeferredSections by remember(profileUserId, currentUserId) { mutableStateOf(false) }
+    val isHeaderLoading = profileUser == null
+    val showProfileDetails = !isHeaderLoading && shouldLoadDeferredSections
     val activeVenue by produceState<Venue?>(
         initialValue = null,
         profileUserId,
@@ -174,10 +180,10 @@ fun NightLifeProfileScreen(
     }
     LaunchedEffect(profileUserId, currentUserId, profileRefreshKey) {
         shouldLoadDeferredSections = false
-        delay(300)
+        delay(120)
         shouldLoadDeferredSections = true
     }
-    LaunchedEffect(currentUserId, profileUserId) {
+    LaunchedEffect(currentUserId, profileUserId, shouldLoadDeferredSections) {
         if (shouldLoadDeferredSections && !currentUserId.isNullOrBlank() && currentUserId == profileUserId) {
             chatViewModel.loadPendingFriendRequests(currentUserId)
         }
@@ -312,6 +318,15 @@ fun NightLifeProfileScreen(
                         fontSize = 14.sp,
                         modifier = Modifier.padding(top = 4.dp)
                     )
+                    if (isHeaderLoading) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.65f)
+                                .height(14.dp)
+                                .background(Color(0xFFE2E8F0), RoundedCornerShape(7.dp))
+                        )
+                    }
                     profileUser?.bio?.takeIf { it.isNotBlank() }?.let { bio ->
                         Text(
                             text = bio,
@@ -350,25 +365,47 @@ fun NightLifeProfileScreen(
                 }
             }
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                AnimatedVisibility(
+                    visible = showProfileDetails,
+                    enter = fadeIn(animationSpec = tween(200)) + expandVertically(animationSpec = tween(220))
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(text = postCount.toString(), fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
-                        Text(text = "Posts", color = Color.Gray, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(text = postCount.toString(), fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+                            Text(text = "Posts", color = Color.Gray, fontSize = 12.sp)
+                        }
+                        Button(onClick = onOpenFollowers) {
+                            Text("$followerCount followers")
+                        }
+                        Button(onClick = onOpenFollowing) {
+                            Text("$followingCount following")
+                        }
                     }
-                    Button(onClick = onOpenFollowers) {
-                        Text("$followerCount followers")
-                    }
-                    Button(onClick = onOpenFollowing) {
-                        Text("$followingCount following")
+                }
+                if (!showProfileDetails) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .background(Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                            )
+                        }
                     }
                 }
             }
-            if (!currentUserId.isNullOrBlank() && currentUserId == profileUserId) {
+            if (showProfileDetails && !currentUserId.isNullOrBlank() && currentUserId == profileUserId) {
                 item {
                     Column(
                         modifier = Modifier
@@ -427,7 +464,7 @@ fun NightLifeProfileScreen(
                     }
                 }
             }
-            if (canViewPrivateContent) {
+            if (showProfileDetails && canViewPrivateContent) {
                 item {
                     Column(
                         modifier = Modifier

@@ -28,7 +28,6 @@ import com.yourapp.repository.ProfilePostRepository
 import com.yourapp.repository.ProfilePostWithCover
 import com.yourapp.repository.UserRepository
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +47,7 @@ class ProfileViewModel(
     private val firestore = FirebaseFirestore.getInstance()
     private val identityCache = mutableMapOf<String, Set<String>>()
     private val userResolveCache = mutableMapOf<String, CachedUser>()
+    private var latestProfileLoadToken: Long = 0L
 
     private val _profileUser = MutableStateFlow<User?>(null)
     val profileUser: StateFlow<User?> = _profileUser.asStateFlow()
@@ -94,58 +94,73 @@ class ProfileViewModel(
     fun loadProfile(profileUserId: String, viewerUserId: String? = null) {
         viewModelScope.launch {
             val startedAt = System.currentTimeMillis()
-            val result = withContext(Dispatchers.IO) {
+            val loadToken = ++latestProfileLoadToken
+            val headerSnapshot = withContext(Dispatchers.IO) {
                 val isSelf = !viewerUserId.isNullOrBlank() && viewerUserId == profileUserId
-                val profileIdentityCandidatesDeferred = async { resolveUserIdentityCandidates(profileUserId) }
-                val userDeferred = async { resolveUserByAnyId(profileUserId) }
-                val followersDeferred = async { loadFollowerUsers(profileIdentityCandidatesDeferred.await()) }
-                val followingDeferred = async { loadFollowingUsers(profileIdentityCandidatesDeferred.await()) }
-                val isFollowingDeferred = async {
-                    if (viewerUserId.isNullOrBlank() || isSelf) false else isFollowing(viewerUserId, profileUserId)
-                }
-                val user = userDeferred.await()
-                val isFollowingProfile = isFollowingDeferred.await()
+                val user = resolveUserByAnyId(profileUserId)
+                val isFollowingProfile = if (viewerUserId.isNullOrBlank() || isSelf) false else isFollowing(viewerUserId, profileUserId)
                 val hasPendingRequest = if (viewerUserId.isNullOrBlank() || isSelf || user == null) false
                 else hasPendingFollowRequest(viewerUserId, profileUserId)
-                val canViewPrivateContent = when {
-                    viewerUserId.isNullOrBlank() -> false
-                    isSelf -> true
-                    user == null -> false
-                    !user.isPrivate -> true
-                    else -> isFollowingProfile
-                }
-                val posts = if (canViewPrivateContent) {
-                    profilePostRepository.getPostsWithCoverByUserId(profileUserId)
-                } else {
-                    emptyList()
-                }
-                val followerUsers = followersDeferred.await()
-                val followingUsers = followingDeferred.await()
-
-                ProfileSnapshot(
+                HeaderSnapshot(
                     user = user,
-                    posts = posts,
-                    followers = followerUsers,
-                    following = followingUsers,
-                    canViewPrivateContent = canViewPrivateContent,
+                    canViewPrivateContent = canViewerSeePrivateContent(
+                        viewerUserId = viewerUserId,
+                        profileUserId = profileUserId,
+                        profileUser = user,
+                        isFollowingProfile = isFollowingProfile
+                    ),
                     isViewingOwnProfile = isSelf,
                     isFollowingProfile = isFollowingProfile,
                     hasPendingFollowRequest = hasPendingRequest
                 )
             }
+            if (loadToken != latestProfileLoadToken) return@launch
 
-            _profileUser.value = result.user
-            _postsWithCover.value = result.posts
-            _followers.value = result.followers
-            _following.value = result.following
-            _postCount.value = result.posts.size
-            _followerCount.value = result.followers.size
-            _followingCount.value = result.following.size
-            _canViewPrivateContent.value = result.canViewPrivateContent
-            _isViewingOwnProfile.value = result.isViewingOwnProfile
-            _isFollowingProfile.value = result.isFollowingProfile
-            _hasPendingFollowRequest.value = result.hasPendingFollowRequest
-            Log.d(TAG, "loadProfile completed in ${System.currentTimeMillis() - startedAt}ms (posts=${result.posts.size}, followers=${result.followers.size}, following=${result.following.size})")
+            _profileUser.value = headerSnapshot.user
+            _canViewPrivateContent.value = headerSnapshot.canViewPrivateContent
+            _isViewingOwnProfile.value = headerSnapshot.isViewingOwnProfile
+            _isFollowingProfile.value = headerSnapshot.isFollowingProfile
+            _hasPendingFollowRequest.value = headerSnapshot.hasPendingFollowRequest
+
+            // Show header quickly, then progressively populate secondary profile sections.
+            _postsWithCover.value = emptyList()
+            _postCount.value = 0
+            _followers.value = emptyList()
+            _following.value = emptyList()
+            _followerCount.value = 0
+            _followingCount.value = 0
+
+            val profileIdentityCandidates = withContext(Dispatchers.IO) {
+                resolveUserIdentityCandidates(profileUserId)
+            }
+
+            viewModelScope.launch {
+                val followers = withContext(Dispatchers.IO) { loadFollowerUsers(profileIdentityCandidates) }
+                if (loadToken != latestProfileLoadToken) return@launch
+                _followers.value = followers
+                _followerCount.value = followers.size
+            }
+
+            viewModelScope.launch {
+                val following = withContext(Dispatchers.IO) { loadFollowingUsers(profileIdentityCandidates) }
+                if (loadToken != latestProfileLoadToken) return@launch
+                _following.value = following
+                _followingCount.value = following.size
+            }
+
+            viewModelScope.launch {
+                val posts = withContext(Dispatchers.IO) {
+                    if (headerSnapshot.canViewPrivateContent) {
+                        profilePostRepository.getPostsWithCoverByUserId(profileUserId)
+                    } else {
+                        emptyList()
+                    }
+                }
+                if (loadToken != latestProfileLoadToken) return@launch
+                _postsWithCover.value = posts
+                _postCount.value = posts.size
+                Log.d(TAG, "loadProfile completed in ${System.currentTimeMillis() - startedAt}ms (posts=${posts.size})")
+            }
         }
     }
 
@@ -603,11 +618,21 @@ class ProfileViewModel(
     }
 }
 
-private data class ProfileSnapshot(
+internal fun canViewerSeePrivateContent(
+    viewerUserId: String?,
+    profileUserId: String,
+    profileUser: User?,
+    isFollowingProfile: Boolean
+): Boolean = when {
+    viewerUserId.isNullOrBlank() -> false
+    viewerUserId == profileUserId -> true
+    profileUser == null -> false
+    !profileUser.isPrivate -> true
+    else -> isFollowingProfile
+}
+
+private data class HeaderSnapshot(
     val user: User?,
-    val posts: List<ProfilePostWithCover>,
-    val followers: List<User>,
-    val following: List<User>,
     val canViewPrivateContent: Boolean,
     val isViewingOwnProfile: Boolean,
     val isFollowingProfile: Boolean,
