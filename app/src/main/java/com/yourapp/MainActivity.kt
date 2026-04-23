@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -64,7 +65,11 @@ import kotlinx.coroutines.withContext
 import com.yourapp.model.Bar
 import com.yourapp.model.Friend
 import com.yourapp.model.User
+import com.yourapp.model.Going
+import com.yourapp.model.Activity
 import com.yourapp.ui.theme.AndroidNightlifeAppTheme
+import com.yourapp.viewmodel.MapViewModel
+import com.yourapp.viewmodel.MapViewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -140,16 +145,30 @@ class MainActivity : ComponentActivity() {
                     )
                 } else AppDataProvider(activeUserId = signedInUserId, refreshKey = settingsRefreshKey) {
                     val appData = LocalAppData.current
-                    val selectedBarVenue = appData.venues.firstOrNull { it.id == selectedBarVenueId }
-                    val barsFromDb = appData.venues.mapIndexed { i, v ->
+                    val mapViewModel: MapViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        factory = MapViewModelFactory(application)
+                    )
+                    val mapVenues by mapViewModel.venues.collectAsState()
+                    val friendCheckinsByVenueId = appData.friendCheckinsByVenueId
+                    val totalGoingByVenueId = appData.totalGoingByVenueId
+                    val selectedBarVenue = (if (mapVenues.isNotEmpty()) mapVenues else appData.venues)
+                        .firstOrNull { it.id == selectedBarVenueId }
+                    val barsFromDb = appData.venues
+                        .sortedByDescending { totalGoingByVenueId[it.id] ?: 0 }
+                        .mapIndexed { i, v ->
+                        val checkinSummary = formatFriendCheckinSummary(
+                            friendCheckinsByVenueId[v.id].orEmpty()
+                        )
                         Bar(
                             id = i,
+                            venueId = v.id,
                             name = v.name,
                             imageRes = R.drawable.map_placeholder,
                             rating = 0.0,
                             distance = v.address ?: "",
                             tags = listOf(v.type),
-                            status = ""
+                            status = "",
+                            friendCheckinSummary = checkinSummary
                         )
                     }
                     val friendsFromDb = appData.friends.mapIndexed { i, u ->
@@ -226,6 +245,9 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToMap = { currentPage = 2; showFriendsFeed = false; selectedProfileSubScreen = ProfileSubScreen.None },
                                 onNavigateToStore = { currentPage = 3; showFriendsFeed = false; selectedProfileSubScreen = ProfileSubScreen.None },
                                 onOpenSettings = { showSettings = true },
+                                onOpenBarDetails = { venueId ->
+                                    selectedBarVenueId = venueId
+                                },
                                 onNavigateToProfile = {
                                     currentPage = 4
                                     showFriendsFeed = false
@@ -272,7 +294,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     2 -> NightLifeMapScreen(
-                        venues = appData.venues,
+                        venues = mapVenues,
+                        onViewportChanged = { viewport -> mapViewModel.onViewportIdle(viewport) },
+                        resolveMapSearch = { query -> mapViewModel.resolveSearchToLatLng(query) },
                         currentPage = currentPage,
                         onNavigateToHome = { currentPage = 0 },
                         onNavigateToChats = { currentPage = 1 },
@@ -442,7 +466,44 @@ class MainActivity : ComponentActivity() {
                                 currentPage = 3
                                 showFriendsFeed = false
                                 selectedProfileSubScreen = ProfileSubScreen.None
-                            }
+                            },
+                            onCheckIn = { venue ->
+                                val userId = currentUserId ?: return@BarDetailsBottomSheet
+                                val app = application as? NightlifeApplication ?: return@BarDetailsBottomSheet
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        val now = System.currentTimeMillis()
+                                        runCatching {
+                                            app.venueRepository.add(venue)
+                                            app.goingRepository.checkIn(userId = userId, venueId = venue.id, createdAt = now)
+                                            app.activityRepository.add(
+                                                Activity(
+                                                    authorId = userId,
+                                                    text = "is going to ${venue.name}",
+                                                    venueName = venue.name,
+                                                    venueId = venue.id,
+                                                    timeAgo = "now",
+                                                    createdAt = now
+                                                )
+                                            )
+                                        }
+                                    }
+                                    settingsRefreshKey += 1
+                                }
+                            },
+                            onCheckOut = { venue ->
+                                val userId = currentUserId ?: return@BarDetailsBottomSheet
+                                val app = application as? NightlifeApplication ?: return@BarDetailsBottomSheet
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            app.goingRepository.checkOut(userId = userId, venueId = venue.id)
+                                        }
+                                    }
+                                    settingsRefreshKey += 1
+                                }
+                            },
+                            refreshKey = settingsRefreshKey
                         )
                     }
                 }
@@ -551,10 +612,35 @@ class MainActivity : ComponentActivity() {
                             app?.ticketRepository?.getByUserId(currentUser.id) ?: emptyList()
                         }.getOrElse { emptyList() }
                     } else emptyList()
+                    val currentUserTonightVenueId = if (currentUser != null) {
+                        runCatching {
+                            app?.goingRepository?.getCurrentNightByUserId(currentUser.id)?.venueId
+                        }.getOrNull()
+                    } else null
+                    val tonightGoings = runCatching {
+                        app?.goingRepository?.getCurrentNightAll().orEmpty()
+                    }.getOrElse { emptyList() }
+                    val friendCheckinsByVenueId = if (currentUser != null) {
+                        val friendNameById = friends.associate { friend ->
+                            friend.id.toString() to (friend.displayName ?: friend.email.substringBefore("@"))
+                        }
+                        tonightGoings
+                            .filter { friendNameById.containsKey(it.userId) }
+                            .groupBy { it.venueId }
+                            .mapValues { entry ->
+                            entry.value.mapNotNull { going -> friendNameById[going.userId] }.distinct()
+                        }
+                    } else emptyMap()
+                    val totalGoingByVenueId = tonightGoings
+                        .groupBy { it.venueId }
+                        .mapValues { (_, goings) -> goings.map { it.userId }.distinct().size }
                     appData = AppData(
                         currentUser = currentUser,
                         venues = venues,
                         friends = friends,
+                        currentUserTonightVenueId = currentUserTonightVenueId,
+                        friendCheckinsByVenueId = friendCheckinsByVenueId,
+                        totalGoingByVenueId = totalGoingByVenueId,
                         ticketListings = ticketListings,
                         myTickets = myTickets
                     )
@@ -589,6 +675,16 @@ class MainActivity : ComponentActivity() {
             createdAt = createdAt,
             updatedAt = updatedAt
         )
+    }
+
+    private fun formatFriendCheckinSummary(names: List<String>): String? {
+        if (names.isEmpty()) return null
+        val unique = names.distinct()
+        return when (unique.size) {
+            1 -> "${unique[0]} checked in"
+            2 -> "${unique[0]}, ${unique[1]}"
+            else -> "${unique[0]}, ${unique[1]}, and ${unique.size - 2} others"
+        }
     }
 
     @Composable

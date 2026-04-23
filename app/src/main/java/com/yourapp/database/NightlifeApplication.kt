@@ -31,6 +31,7 @@ import com.yourapp.repository.TicketRepository
 import com.yourapp.repository.TransactionRepository
 import com.yourapp.repository.UserAchievementRepository
 import com.yourapp.repository.UserRepository
+import com.yourapp.repository.VenueCacheRepository
 import com.yourapp.repository.VenuePhotoRepository
 import com.yourapp.repository.VenueRepository
 
@@ -46,6 +47,9 @@ class NightlifeApplication : Application() {
     }
 
     lateinit var placesClient: PlacesClient
+
+    fun placesClientOrNull(): PlacesClient? =
+        if (::placesClient.isInitialized) placesClient else null
 
     override fun onCreate() {
         super.onCreate()
@@ -70,6 +74,7 @@ class NightlifeApplication : Application() {
             if (::placesClient.isInitialized) placesClient else null
         ) 
     }
+    val venueCacheRepository: VenueCacheRepository by lazy { VenueCacheRepository() }
     val friendshipRepository: FriendshipRepository by lazy { FriendshipRepository(database.friendshipDao()) }
     val friendRequestRepository: FriendRequestRepository by lazy { FriendRequestRepository(database.friendRequestDao()) }
     val activityRepository: ActivityRepository by lazy { ActivityRepository(database.activityDao()) }

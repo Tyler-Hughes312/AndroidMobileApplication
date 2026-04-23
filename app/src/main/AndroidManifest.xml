@@ -18,6 +18,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AndroidNightlifeApp">
 
+        <!-- Google Cloud: restrict this key to Android app id edu.UC3M.whereuat + SHA-1 (debug/release/Play signing); enable Maps SDK for Android and Places. -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="YOUR_GOOGLE_MAPS_API_KEY" />
