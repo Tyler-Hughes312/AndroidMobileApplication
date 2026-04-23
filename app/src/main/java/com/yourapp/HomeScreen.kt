@@ -8,12 +8,19 @@ package com.yourapp
 //         → Social card onClick = onNavigateToFriendsFeed; added onNavigateToFriendsFeed parameter.
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,6 +91,8 @@ fun NightLifeHomeScreen(
     onOpenBarDetails: (String) -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf(0) }
+    val visibleTopSpotIds = remember { mutableStateListOf<Int>() }
+    val topBars = topSpotsForDisplay(mockBars)
     
     // Broadway Nashville coordinates
     val defaultLocation = LatLng(36.1612, -86.7775)
@@ -274,71 +283,88 @@ fun NightLifeHomeScreen(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                mockBars.forEach { bar ->
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !bar.venueId.isNullOrBlank()) {
-                                bar.venueId?.let(onOpenBarDetails)
-                            }
+                LaunchedEffect(topBars.map { it.id }) {
+                    visibleTopSpotIds.clear()
+                    topBars.forEachIndexed { index, bar ->
+                        kotlinx.coroutines.delay(topSpotEnterDelayMs(index).toLong())
+                        visibleTopSpotIds.add(bar.id)
+                    }
+                }
+                topBars.forEach { bar ->
+                    AnimatedVisibility(
+                        visible = visibleTopSpotIds.contains(bar.id),
+                        enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                            scaleIn(
+                                initialScale = 0.92f,
+                                animationSpec = tween(durationMillis = 220)
+                            ) +
+                            expandVertically(animationSpec = tween(durationMillis = 220))
                     ) {
-                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(96.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFFE2E8F0))
-                            ) {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !bar.venueId.isNullOrBlank()) {
+                                    bar.venueId?.let(onOpenBarDetails)
+                                }
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier = Modifier
-                                        .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                                        .align(Alignment.TopStart)
+                                        .size(96.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color(0xFFE2E8F0))
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(12.dp))
-                                        Spacer(modifier = Modifier.width(2.dp))
-                                        Text("${bar.rating}", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(bar.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1E293B))
-                                }
-                                bar.friendCheckinSummary?.let { summary ->
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = summary,
-                                        fontSize = 11.sp,
-                                        color = Color(0xFF475569),
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    bar.tags.forEach { tag ->
-                                        Text(tag, fontSize = 10.sp, color = Color(0xFF64748B),
-                                            modifier = Modifier
-                                                .background(Color(0xFFF1F5F9), RoundedCornerShape(8.dp))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(if (bar.status in listOf("Busy", "Very Busy")) Color(0xFF10B981) else Color(0xFFF59E0B))
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(bar.status, fontSize = 10.sp, color = Color(0xFF64748B))
+                                            .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                            .align(Alignment.TopStart)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(12.dp))
+                                            Spacer(modifier = Modifier.width(2.dp))
+                                            Text("${bar.rating}", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(bar.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1E293B))
+                                    }
+                                    bar.friendCheckinSummary?.let { summary ->
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = summary,
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF475569),
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        bar.tags.forEach { tag ->
+                                            Text(tag, fontSize = 10.sp, color = Color(0xFF64748B),
+                                                modifier = Modifier
+                                                    .background(Color(0xFFF1F5F9), RoundedCornerShape(8.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(if (bar.status in listOf("Busy", "Very Busy")) Color(0xFF10B981) else Color(0xFFF59E0B))
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(bar.status, fontSize = 10.sp, color = Color(0xFF64748B))
+                                    }
                                 }
                             }
                         }
@@ -348,3 +374,7 @@ fun NightLifeHomeScreen(
         }
     }
 }
+
+internal fun topSpotsForDisplay(mockBars: List<Bar>): List<Bar> = mockBars.take(10)
+
+internal fun topSpotEnterDelayMs(index: Int): Int = (index * 55).coerceAtLeast(0)
