@@ -10,6 +10,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function matchesLocalUserId(uidValue) {
+      return isSignedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.localUserId == uidValue;
+    }
+
     // Users can read basic profiles; only owner can write their own profile doc.
     match /users/{userId} {
       allow read: if true;
@@ -75,11 +80,17 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.userId is string
         && request.resource.data.friendId is string
-        && request.resource.data.userId == request.auth.uid;
+        && (
+          request.resource.data.userId == request.auth.uid
+          || matchesLocalUserId(request.resource.data.userId)
+        );
 
       allow delete: if isSignedIn()
         && resource.data.userId is string
-        && resource.data.userId == request.auth.uid;
+        && (
+          resource.data.userId == request.auth.uid
+          || matchesLocalUserId(resource.data.userId)
+        );
 
       allow update: if false;
     }
@@ -88,26 +99,36 @@ service cloud.firestore {
     match /friend_requests/{requestId} {
       allow read: if isSignedIn()
         && (
-          (resource.data.fromUserId is string && resource.data.fromUserId == request.auth.uid)
-          || (resource.data.toUserId is string && resource.data.toUserId == request.auth.uid)
+          (resource.data.fromUserId is string
+            && (resource.data.fromUserId == request.auth.uid || matchesLocalUserId(resource.data.fromUserId)))
+          || (resource.data.toUserId is string
+            && (resource.data.toUserId == request.auth.uid || matchesLocalUserId(resource.data.toUserId)))
         );
 
       allow create: if isSignedIn()
         && request.resource.data.fromUserId is string
         && request.resource.data.toUserId is string
         && request.resource.data.accepted is bool
-        && request.resource.data.fromUserId == request.auth.uid;
+        && (
+          request.resource.data.fromUserId == request.auth.uid
+          || matchesLocalUserId(request.resource.data.fromUserId)
+        );
 
       allow update: if isSignedIn()
         && resource.data.toUserId is string
-        && resource.data.toUserId == request.auth.uid
+        && (
+          resource.data.toUserId == request.auth.uid
+          || matchesLocalUserId(resource.data.toUserId)
+        )
         && request.resource.data.fromUserId == resource.data.fromUserId
         && request.resource.data.toUserId == resource.data.toUserId;
 
       allow delete: if isSignedIn()
         && (
-          (resource.data.fromUserId is string && resource.data.fromUserId == request.auth.uid)
-          || (resource.data.toUserId is string && resource.data.toUserId == request.auth.uid)
+          (resource.data.fromUserId is string
+            && (resource.data.fromUserId == request.auth.uid || matchesLocalUserId(resource.data.fromUserId)))
+          || (resource.data.toUserId is string
+            && (resource.data.toUserId == request.auth.uid || matchesLocalUserId(resource.data.toUserId)))
         );
     }
 
@@ -138,6 +159,104 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid;
 
       allow update, delete: if false;
+    }
+
+    // Chat threads + messages: restore signed-in access flow used by app.
+    match /chat_threads/{threadId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.participantIds is list
+        && request.resource.data.participantIds.size() >= 2;
+
+      allow update: if isSignedIn()
+        && resource.data.participantIds is list
+        && request.resource.data.participantIds == resource.data.participantIds;
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn();
+
+        allow create: if isSignedIn()
+          && request.resource.data.senderId is string;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Mirror docs for media messages used by chat uploads.
+    match /chat_media_messages/{messageId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.participantIds is list
+        && request.resource.data.senderId is string;
+
+      allow update, delete: if false;
+    }
+
+    // Cached map venues by city. Clients can read but server owns writes.
+    match /city_cache/{cityId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+
+      match /venues/{venueId} {
+        allow read: if true;
+        allow create, update, delete: if false;
+      }
+    }
+
+    // Venue check-ins ("going"): users can write their own check-ins; signed-in users can read.
+    match /going/{goingId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn()
+        && request.resource.data.userId is string
+        && request.resource.data.venueId is string
+        && request.resource.data.createdAt is int
+        && (
+          request.resource.data.userId == request.auth.uid
+          || matchesLocalUserId(request.resource.data.userId)
+        );
+      allow delete: if isSignedIn()
+        && resource.data.userId is string
+        && (
+          resource.data.userId == request.auth.uid
+          || matchesLocalUserId(resource.data.userId)
+        );
+    }
+
+    // Ticket marketplace listings are publicly readable; writes restricted to seller owner.
+    match /ticketListings/{listingId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.sellerId is string
+        && (
+          request.resource.data.sellerId == request.auth.uid
+          || matchesLocalUserId(request.resource.data.sellerId)
+        );
+      allow update, delete: if isSignedIn()
+        && resource.data.sellerId is string
+        && (
+          resource.data.sellerId == request.auth.uid
+          || matchesLocalUserId(resource.data.sellerId)
+        );
+    }
+
+    // Purchased tickets: users can read/write only their own tickets.
+    match /tickets/{ticketId} {
+      allow read, delete: if isSignedIn()
+        && resource.data.userId is string
+        && (
+          resource.data.userId == request.auth.uid
+          || matchesLocalUserId(resource.data.userId)
+        );
+      allow create, update: if isSignedIn()
+        && request.resource.data.userId is string
+        && (
+          request.resource.data.userId == request.auth.uid
+          || matchesLocalUserId(request.resource.data.userId)
+        );
     }
 
     // Default deny for everything else

@@ -14,6 +14,9 @@ data class AppData(
     val currentUser: User?,
     val venues: List<Venue>,
     val friends: List<User>,
+    val currentUserTonightVenueId: String?,
+    val friendCheckinsByVenueId: Map<String, List<String>>,
+    val totalGoingByVenueId: Map<String, Int>,
     val ticketListings: List<TicketListing>,
     val myTickets: List<Ticket>
 ) {
@@ -22,6 +25,9 @@ data class AppData(
             currentUser = null,
             venues = emptyList(),
             friends = emptyList(),
+            currentUserTonightVenueId = null,
+            friendCheckinsByVenueId = emptyMap(),
+            totalGoingByVenueId = emptyMap(),
             ticketListings = emptyList(),
             myTickets = emptyList()
         )

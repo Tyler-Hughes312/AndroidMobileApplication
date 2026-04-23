@@ -53,16 +53,19 @@ import java.net.URL
 fun BarDetailsBottomSheet(
     venue: Venue,
     onDismiss: () -> Unit,
-    onOpenTickets: () -> Unit
+    onOpenTickets: () -> Unit,
+    onCheckIn: (Venue) -> Unit,
+    onCheckOut: (Venue) -> Unit,
+    refreshKey: Int = 0
 ) {
     val context = LocalContext.current
     val appData = LocalAppData.current
     val app = context.applicationContext as? NightlifeApplication
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val goingUserIds by produceState(initialValue = emptyList<String>(), venue.id) {
+    val goingUserIds by produceState(initialValue = emptyList<String>(), venue.id, refreshKey) {
         value = withContext(Dispatchers.IO) {
-            val going = app?.goingRepository?.getByVenueId(venue.id).orEmpty()
+            val going = app?.goingRepository?.getCurrentNightByVenueId(venue.id).orEmpty()
             going.map { it.userId }
         }
     }
@@ -85,6 +88,8 @@ fun BarDetailsBottomSheet(
     val matchingTickets = matchingTicketListingsForVenue(appData.ticketListings, venue.name)
     val friendsGoing = friendNamesGoingToVenue(goingUserIds = goingUserIds, friends = appData.friends)
     val venueTaggedPosts = matchingTaggedPostsForVenue(taggedPosts, venue.id, venue.name)
+    val currentUserId = appData.currentUser?.id?.toString()
+    val alreadyCheckedIn = !currentUserId.isNullOrBlank() && goingUserIds.contains(currentUserId)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -201,6 +206,23 @@ fun BarDetailsBottomSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("View tickets (${matchingTickets.size})")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            if (alreadyCheckedIn) {
+                Button(
+                    onClick = { onCheckOut(venue) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Check out")
+                }
+            } else {
+                Button(
+                    onClick = { onCheckIn(venue) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Check in")
                 }
             }
         }

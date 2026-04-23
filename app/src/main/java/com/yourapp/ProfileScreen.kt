@@ -142,16 +142,20 @@ fun NightLifeProfileScreen(
     val followActionInProgress = viewModel.followActionInProgress.collectAsState(initial = false).value
     val pendingRequests = chatViewModel.pendingFriendRequests.collectAsState(initial = emptyList()).value
     var shouldLoadDeferredSections by remember(profileUserId, currentUserId) { mutableStateOf(false) }
-    val activeVenue by produceState<Venue?>(initialValue = null, profileUserId, appData.venues) {
-        if (!shouldLoadDeferredSections) {
-            value = null
-            return@produceState
-        }
+    val activeVenue by produceState<Venue?>(
+        initialValue = null,
+        profileUserId,
+        appData.venues,
+        appData.currentUserTonightVenueId,
+        profileRefreshKey
+    ) {
         value = withContext(Dispatchers.IO) {
             if (profileUserId.isNullOrBlank()) null
             else {
-                val latestGoing = app.goingRepository.getByUserId(profileUserId).maxByOrNull { it.createdAt }
-                appData.venues.firstOrNull { it.id == latestGoing?.venueId }
+                val ownTonightVenueId = if (profileUserId == currentUserId) appData.currentUserTonightVenueId else null
+                val targetVenueId = ownTonightVenueId ?: app.goingRepository.getCurrentNightByUserId(profileUserId)?.venueId
+                appData.venues.firstOrNull { it.id == targetVenueId }
+                    ?: targetVenueId?.let { venueId -> app.venueRepository.getById(venueId) }
             }
         }
     }

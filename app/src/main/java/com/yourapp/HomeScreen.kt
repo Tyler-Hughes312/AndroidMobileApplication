@@ -80,7 +80,8 @@ fun NightLifeHomeScreen(
     onNavigateToMap: () -> Unit = {},
     onNavigateToStore: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onOpenBarDetails: (String) -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     
@@ -276,7 +277,11 @@ fun NightLifeHomeScreen(
                 mockBars.forEach { bar ->
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !bar.venueId.isNullOrBlank()) {
+                                bar.venueId?.let(onOpenBarDetails)
+                            }
                     ) {
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -304,11 +309,14 @@ fun NightLifeHomeScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(bar.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1E293B))
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    Text(bar.distance, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7C3AED),
-                                        modifier = Modifier
-                                            .background(Color(0xFFEDE9FE), RoundedCornerShape(12.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                }
+                                bar.friendCheckinSummary?.let { summary ->
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = summary,
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF475569),
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))

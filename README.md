@@ -1,134 +1,203 @@
 # AndroidNightlifeApp2
 
-## Requirements
+Android app for nightlife discovery, chat, and ticket exchange with Firebase-backed data, auth, and cloud functions.
 
-- macOS or Linux
-- Android Studio (latest stable recommended)
-- Android SDK Platform/API 36
-- A connected Android device or emulator
+## Quick Start (Fresh Clone)
 
-## First Run After Pulling
-
-Run this from the project root:
+From the project root:
 
 ```bash
 bash scripts/setup-dev.sh
 ```
 
-What this does:
-
-- Detects macOS vs Linux
-- Installs Java 17 if needed
-- Sets `JAVA_HOME` in your shell profile
-- Verifies Java + Gradle wrapper
-- Checks whether `local.properties` has `sdk.dir`
-
-## If Android SDK Is Missing
-
-The setup script can verify SDK config, but SDK installation is typically managed by Android Studio.
-
-If needed:
+Then:
 
 1. Open the project in Android Studio.
-2. Accept SDK install prompts.
-3. Sync Gradle.
-4. Run the `app` configuration.
+2. Let Gradle sync finish.
+3. Run the `app` configuration on an emulator or device.
 
-## Useful Commands
+If you only need to run the Android app locally, this is usually enough.
+
+## What You Need Installed
+
+- macOS or Linux
+- Android Studio (latest stable recommended)
+- Android SDK Platform 36
+- A connected Android device or emulator
+- Git
+
+Optional (needed for Firebase Functions work):
+
+- Node.js 24 (functions runtime target)
+- npm
+
+## Project Setup in Detail
+
+### 1) Clone the repository
+
+```bash
+git clone <your-repo-url>
+cd AndroidNightlifeApp2
+```
+
+### 2) Run the setup script
+
+```bash
+bash scripts/setup-dev.sh
+```
+
+This script:
+
+- Detects OS (`Darwin`/`Linux`)
+- Installs or verifies Java 17
+- Exports `JAVA_HOME` in your shell profile
+- Verifies the Gradle wrapper
+- Checks Android SDK wiring in `local.properties`
+
+### 3) Open in Android Studio
+
+- Open the repository folder.
+- Accept prompts for Android SDK/tool installation if shown.
+- Wait for Gradle sync to complete.
+
+Android Studio will generate `local.properties` if missing.
+
+### 4) Confirm environment
+
+```bash
+bash scripts/verify-env.sh
+```
+
+### 5) Build / install
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew installDebug
-./scripts/verify-env.sh
 ```
 
-## Square Payments Setup
+## Firebase Configuration
 
-The app now uses Square for both seller onboarding and buyer payment authorization in the ticket marketplace.
+The repository includes Firebase config for Android (`app/google-services.json`) and Firebase project mapping (`.firebaserc`), but you may want to use your own Firebase project.
 
-### 1) Backend endpoints required
+### Use an existing/default project from this repo
 
-Implement these HTTPS endpoints on your backend:
+No extra change is required for local Android development.
+
+### Use your own Firebase project
+
+1. Create/select a Firebase project.
+2. Register your Android app in Firebase console.
+3. Download a new `google-services.json`.
+4. Replace `app/google-services.json`.
+5. Update `.firebaserc` default project if deploying from your machine.
+
+## Cloud Functions Setup (Optional)
+
+Only required if you are working on server-side map cache refresh or other Firebase function changes.
+
+### 1) Install dependencies
+
+```bash
+cd functions
+npm install
+cd ..
+```
+
+### 2) Set required secret
+
+```bash
+npx -y firebase-tools@latest functions:secrets:set GOOGLE_PLACES_API_KEY
+```
+
+### 3) Deploy functions, Firestore rules, and indexes
+
+```bash
+npx -y firebase-tools@latest deploy --only functions,firestore
+```
+
+### 4) Useful functions commands
+
+```bash
+cd functions
+npm run build
+npm run serve
+npm run verify:refreshCityViewport
+cd ..
+```
+
+## Features Requiring Extra Backend Setup
+
+### Square Payments
+
+The Android app expects backend endpoints for seller onboarding and payment authorization:
 
 - `POST /square/sellers/onboarding-link`
-  - Request JSON:
-    - `sellerUserId` (string)
-    - `sellerEmail` (string)
-  - Response JSON:
-    - `sellerAccountId` (string)
-    - `onboardingUrl` (string)
-    - `status` (string, optional; example: `pending`)
-
 - `POST /square/payments/authorize`
-  - Request JSON:
-    - `listingId` (number)
-    - `buyerUserId` (string)
-    - `amount` (number, USD amount)
-    - `currency` (string, default `USD`)
-  - Response JSON:
-    - `paymentId` (string)
-    - `status` (string, optional; example: `authorized`)
 
-### 2) Configure backend auth + Square secrets
-
-At minimum, your backend should have:
+Also required backend env vars:
 
 - `SQUARE_ACCESS_TOKEN`
 - `SQUARE_APPLICATION_ID`
 - `SQUARE_LOCATION_ID`
-- `SQUARE_ENVIRONMENT` (`sandbox` or `production`)
+- `SQUARE_ENVIRONMENT`
 
 Recommended:
 
 - `SQUARE_WEBHOOK_SIGNATURE_KEY`
-- `APP_BASE_URL` (for success/return links)
+- `APP_BASE_URL`
 
-Do not hardcode these values in Android source.
+Update backend base URL in `app/src/main/java/com/yourapp/payment/SquarePaymentService.kt`.
 
-### 3) Point Android app to your backend
+## Common Commands
 
-Update the base URL passed to `SquarePaymentService` in:
+From repository root:
 
-- `app/src/main/java/com/yourapp/payment/SquarePaymentService.kt`
+```bash
+# Verify local setup
+bash scripts/verify-env.sh
 
-Current placeholder:
+# Build app debug APK
+./gradlew assembleDebug
 
-- `https://your-backend.example.com`
+# Install on connected device/emulator
+./gradlew installDebug
 
-Replace with your real API host (example: `https://api.yourdomain.com`).
+# Compile tests
+./gradlew testClasses
+```
 
-### 4) Seller onboarding flow in app
+## Troubleshooting
 
-In the Post Ticket wizard:
+### `local.properties with sdk.dir is missing`
 
-- Seller enters payout email
-- App calls `createSellerOnboardingLink(...)`
-- Backend returns `onboardingUrl`
-- Seller should complete Square onboarding (currently link is displayed in UI)
+Open the project once in Android Studio and let it generate `local.properties`.
 
-Production recommendation:
+### Java version issues
 
-- Open `onboardingUrl` in a Custom Tab/WebView and validate completion state via backend.
+Re-run:
 
-### 5) Buyer payment flow in app
+```bash
+bash scripts/setup-dev.sh
+```
 
-On ticket buy:
+Then restart terminal/Android Studio to ensure `JAVA_HOME` is loaded.
 
-- App calls `authorizeBuyerPayment(...)`
-- Backend returns `paymentId`
-- App marks listing as paid/held in escrow state
+### Gradle not executable
 
-### 6) Firestore/Room payment reference note
+```bash
+chmod +x gradlew
+```
 
-The listing model still stores this reference in the legacy field name:
+### Firebase deploy fails
 
-- `paymentIntentId`
+- Confirm Firebase CLI auth (`npx -y firebase-tools@latest login`).
+- Confirm your active Firebase project in `.firebaserc`.
+- Confirm required secrets are set.
 
-Even though Square is used now, this field is treated as a generic payment reference for backward compatibility with existing local/remote data.
+## Repository Layout (High Level)
 
-### 7) Testing checklist
-
-- Seller can connect Square account from Post Ticket payment step
-- Buyer can authorize payment for an active listing
-- Listing transitions to paid/held state
-- Buyer can confirm ticket received and trigger payout release flow
+- `app/` - Android application module
+- `functions/` - Firebase Cloud Functions (TypeScript)
+- `scripts/` - local setup/verification scripts
+- `firestore.rules` and `firestore.indexes.json` - Firestore security/index config
+- `storage.rules` - Cloud Storage security rules
