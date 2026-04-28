@@ -14,6 +14,9 @@ interface ProfilePostDao {
     @Query("SELECT * FROM profile_posts WHERE userId = :userId ORDER BY createdAt DESC")
     suspend fun getByUserId(userId: String): List<ProfilePost>
 
+    @Query("SELECT * FROM profile_posts WHERE taggedVenueId = :venueId ORDER BY createdAt DESC")
+    suspend fun getByTaggedVenueId(venueId: String): List<ProfilePost>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(profilePost: ProfilePost)
 

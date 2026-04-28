@@ -18,7 +18,11 @@ data class ChatMessage(
     val threadId: Long,
     val senderId: String,
     val recipientId: String,
-    val text: String,
+    val text: String = "",
+    val type: String = "text",
+    val mediaUrl: String? = null,
+    val thumbnailUrl: String? = null,
+    val durationMs: Long? = null,
     val createdAt: Long,
     val readAt: Long? = null
 )

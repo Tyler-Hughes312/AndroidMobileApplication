@@ -12,12 +12,15 @@ import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -39,7 +42,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -188,8 +193,20 @@ fun NightLifeChatScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 placeholder = { Text("Search chats") },
                 leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color.Gray)
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF7C3AED))
                 },
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    disabledContainerColor = Color.White,
+                    focusedBorderColor = Color(0xFF7C3AED),
+                    unfocusedBorderColor = Color(0xFFE2E8F0),
+                    focusedTextColor = Color(0xFF0F172A),
+                    unfocusedTextColor = Color(0xFF0F172A),
+                    focusedPlaceholderColor = Color(0xFF94A3B8),
+                    unfocusedPlaceholderColor = Color(0xFF94A3B8)
+                ),
                 singleLine = true
             )
             if (filteredThreads.isEmpty()) {
@@ -244,12 +261,12 @@ private fun NewChatSheet(
     LaunchedEffect(currentUserId) {
         currentUserId?.let { uid ->
             viewModel.loadFriendIds(uid)
-            viewModel.searchUsers(uid, "")
+            viewModel.searchUsersForChat(uid, "")
         }
     }
     LaunchedEffect(friendSearchQuery, currentUserId) {
         currentUserId?.let { uid ->
-            viewModel.searchUsers(uid, friendSearchQuery)
+            viewModel.searchUsersForChat(uid, friendSearchQuery)
         }
     }
 
@@ -276,8 +293,20 @@ private fun NewChatSheet(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Search friends") },
                 leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color.Gray)
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF7C3AED))
                 },
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    disabledContainerColor = Color.White,
+                    focusedBorderColor = Color(0xFF7C3AED),
+                    unfocusedBorderColor = Color(0xFFE2E8F0),
+                    focusedTextColor = Color(0xFF0F172A),
+                    unfocusedTextColor = Color(0xFF0F172A),
+                    focusedPlaceholderColor = Color(0xFF94A3B8),
+                    unfocusedPlaceholderColor = Color(0xFF94A3B8)
+                ),
                 singleLine = true
             )
             LazyColumn(
@@ -379,10 +408,20 @@ private fun ChatThreadRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        val background = when {
+            item.isNewForCurrentUser -> Color(0xFFEDE9FE)
+            item.unreadCount > 0 -> Color(0xFFF5F3FF)
+            else -> Color.White
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = background
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = displayName,
                 fontWeight = FontWeight.Medium,
@@ -394,7 +433,31 @@ private fun ChatThreadRow(
                     Modifier
                 }
             )
-            Text(text = "Tap to open", fontSize = 12.sp, color = Color.Gray)
+            val preview = when (item.lastMessageType) {
+                "image" -> "Photo"
+                "video" -> "Video"
+                else -> item.lastMessagePreview.ifBlank { "Tap to open" }
+            }
+            Text(text = preview, fontSize = 12.sp, color = Color.Gray)
+            if (item.isNewForCurrentUser || item.unreadCount > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    val badgeText = if (item.isNewForCurrentUser) "NEW" else "${item.unreadCount} unread"
+                    val badgeColor = if (item.isNewForCurrentUser) Color(0xFF7C3AED) else Color(0xFF6366F1)
+                    Box(
+                        modifier = Modifier
+                            .background(badgeColor, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(text = badgeText, color = Color.White, fontSize = 11.sp)
+                    }
+                }
+            }
+            }
         }
     }
 }

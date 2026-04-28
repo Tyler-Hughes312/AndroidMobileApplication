@@ -70,11 +70,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.play.services.maps)
     implementation(libs.maps.compose)
-    
-    // Google Maps & Places
-    implementation(libs.google.maps)
     implementation(libs.google.places)
-    implementation(libs.google.maps.compose)
     implementation(libs.kotlinx.coroutines.play.services)
 
     implementation(libs.androidx.constraintlayout)
@@ -89,9 +85,12 @@ dependencies {
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.animated.vector.drawable)
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
     implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-functions")
     implementation("com.google.firebase:firebase-storage")
     implementation(libs.okhttp)
+    implementation("io.coil-kt:coil-compose:2.7.0")
     testImplementation(libs.junit)
     testImplementation(libs.okhttp)
     androidTestImplementation(libs.androidx.junit)

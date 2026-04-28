@@ -5,12 +5,16 @@ package com.yourapp
 //          of every screen ... user specific including account information, public/private privacy, login/logout."
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -21,27 +25,49 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.Image
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yourapp.model.User
+import com.yourapp.profile.clampAvatarOffset
+import com.yourapp.profile.renderAvatarCropBitmap
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.window.Dialog
+import java.net.URL
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,17 +75,26 @@ fun NightLifeSettingsScreen(
     currentUser: User?,
     isSaving: Boolean,
     onBack: () -> Unit,
-    onSaveProfile: (displayName: String?, bio: String?, isPrivate: Boolean, newProfilePhotoUri: Uri?) -> Unit,
+    onSaveProfile: (displayName: String?, bio: String?, isPrivate: Boolean, newProfilePhotoBytes: ByteArray?) -> Unit,
     onLogout: () -> Unit
 ) {
+    val context = LocalContext.current
     var displayName by remember(currentUser?.id) { mutableStateOf(currentUser?.displayName ?: "") }
     var bio by remember(currentUser?.id) { mutableStateOf(currentUser?.bio ?: "") }
     var isPrivate by remember(currentUser?.id) { mutableStateOf(currentUser?.isPrivate ?: false) }
-    var selectedPhotoUri by remember(currentUser?.id) { mutableStateOf<Uri?>(null) }
+    var pickedPhotoUri by remember(currentUser?.id) { mutableStateOf<Uri?>(null) }
+    var selectedPhotoBytes by remember(currentUser?.id) { mutableStateOf<ByteArray?>(null) }
+    var selectedPreviewBitmap by remember(currentUser?.id) { mutableStateOf<Bitmap?>(null) }
+    var showCropDialog by remember { mutableStateOf(false) }
+    val existingAvatarBitmap = produceState<Bitmap?>(initialValue = null, currentUser?.avatarUrl) {
+        value = loadBitmapFromSource(context, currentUser?.avatarUrl)
+    }.value
+    val previewBitmap = selectedPreviewBitmap ?: existingAvatarBitmap
     val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        selectedPhotoUri = uri
+        pickedPhotoUri = uri
+        showCropDialog = uri != null
     }
 
     Scaffold(
@@ -98,13 +133,35 @@ fun NightLifeSettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Button(
-                        onClick = { imagePickerLauncher.launch("image/*") },
+                        onClick = {
+                            imagePickerLauncher.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            if (selectedPhotoUri == null) "Change profile photo"
+                            if (previewBitmap == null) "Change profile photo"
                             else "Profile photo selected"
                         )
+                    }
+                    previewBitmap?.let { bitmap ->
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(88.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE2E8F0))
+                        ) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "Profile photo preview",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
@@ -159,7 +216,7 @@ fun NightLifeSettingsScreen(
                         displayName.trim().takeIf { it.isNotBlank() },
                         bio.trim().takeIf { it.isNotBlank() },
                         isPrivate,
-                        selectedPhotoUri
+                        selectedPhotoBytes
                     )
                 },
                 enabled = !isSaving && currentUser != null,
@@ -176,9 +233,186 @@ fun NightLifeSettingsScreen(
             }
         }
     }
+
+    if (showCropDialog && pickedPhotoUri != null) {
+        ProfilePhotoCropDialog(
+            sourceUri = pickedPhotoUri!!,
+            onDismiss = { showCropDialog = false },
+            onConfirm = { croppedBitmap ->
+                selectedPreviewBitmap = croppedBitmap
+                selectedPhotoBytes = bitmapToJpegBytes(croppedBitmap)
+                showCropDialog = false
+            }
+        )
+    }
 }
 
 private fun formatDate(epochMillis: Long?): String {
     if (epochMillis == null) return "Unknown"
     return SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(epochMillis))
+}
+
+@Composable
+private fun ProfilePhotoCropDialog(
+    sourceUri: Uri,
+    onDismiss: () -> Unit,
+    onConfirm: (Bitmap) -> Unit
+) {
+    val context = LocalContext.current
+    val sourceBitmap = produceState<Bitmap?>(initialValue = null, sourceUri) {
+        value = decodeBitmapFromUri(context, sourceUri)
+    }.value
+    var zoom by remember(sourceUri) { mutableStateOf(1f) }
+    var offsetX by remember(sourceUri) { mutableStateOf(0f) }
+    var offsetY by remember(sourceUri) { mutableStateOf(0f) }
+    val viewportPx = 280f
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Position profile thumbnail", fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+                Text("Drag and zoom to choose what appears in the circle.", color = Color(0xFF64748B), fontSize = 12.sp)
+                Box(
+                    modifier = Modifier
+                        .size(280.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFE2E8F0))
+                        .border(1.dp, Color(0xFFCBD5E1), CircleShape)
+                ) {
+                    sourceBitmap?.let { bitmap ->
+                        val baseScale = maxOf(
+                            viewportPx / bitmap.width.toFloat(),
+                            viewportPx / bitmap.height.toFloat()
+                        )
+                        val displayScale = baseScale * zoom
+                        val clamped = clampAvatarOffset(
+                            rawOffsetX = offsetX,
+                            rawOffsetY = offsetY,
+                            sourceWidth = bitmap.width,
+                            sourceHeight = bitmap.height,
+                            viewportSize = viewportPx,
+                            zoom = zoom
+                        )
+                        if (clamped.first != offsetX || clamped.second != offsetY) {
+                            offsetX = clamped.first
+                            offsetY = clamped.second
+                        }
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Crop source",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    scaleX = displayScale
+                                    scaleY = displayScale
+                                    translationX = offsetX
+                                    translationY = offsetY
+                                }
+                                .pointerInput(bitmap, zoom) {
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        val next = clampAvatarOffset(
+                                            rawOffsetX = offsetX + dragAmount.x,
+                                            rawOffsetY = offsetY + dragAmount.y,
+                                            sourceWidth = bitmap.width,
+                                            sourceHeight = bitmap.height,
+                                            viewportSize = viewportPx,
+                                            zoom = zoom
+                                        )
+                                        offsetX = next.first
+                                        offsetY = next.second
+                                    }
+                                }
+                        )
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.4f),
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
+                    }
+                }
+                Text("Zoom", color = Color(0xFF334155), fontSize = 12.sp)
+                Slider(
+                    value = zoom,
+                    onValueChange = { nextZoom ->
+                        zoom = nextZoom
+                        sourceBitmap?.let { bitmap ->
+                            val next = clampAvatarOffset(
+                                rawOffsetX = offsetX,
+                                rawOffsetY = offsetY,
+                                sourceWidth = bitmap.width,
+                                sourceHeight = bitmap.height,
+                                viewportSize = viewportPx,
+                                zoom = nextZoom
+                            )
+                            offsetX = next.first
+                            offsetY = next.second
+                        }
+                    },
+                    valueRange = 1f..3f
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    Button(
+                        onClick = {
+                            sourceBitmap?.let { bitmap ->
+                                val cropped = renderAvatarCropBitmap(
+                                    source = bitmap,
+                                    viewportSizePx = viewportPx,
+                                    offsetX = offsetX,
+                                    offsetY = offsetY,
+                                    zoom = zoom
+                                )
+                                onConfirm(cropped)
+                            }
+                        },
+                        enabled = sourceBitmap != null,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Use photo")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun decodeBitmapFromUri(context: Context, uri: Uri): Bitmap? {
+    return runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input)
+        }
+    }.getOrNull()
+}
+
+private fun bitmapToJpegBytes(bitmap: Bitmap): ByteArray {
+    val stream = java.io.ByteArrayOutputStream()
+    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, stream)
+    return stream.toByteArray()
+}
+
+private fun loadBitmapFromSource(context: Context, source: String?): Bitmap? {
+    if (source.isNullOrBlank()) return null
+    return try {
+        when {
+            source.startsWith("content://") -> {
+                context.contentResolver.openInputStream(Uri.parse(source))?.use { input ->
+                    BitmapFactory.decodeStream(input)
+                }
+            }
+            source.startsWith("http://") || source.startsWith("https://") || source.startsWith("file://") -> {
+                URL(source).openStream().use { input ->
+                    BitmapFactory.decodeStream(input)
+                }
+            }
+            else -> BitmapFactory.decodeFile(source)
+        }
+    } catch (_: Exception) {
+        null
+    }
 }

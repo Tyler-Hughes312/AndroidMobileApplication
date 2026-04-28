@@ -23,7 +23,7 @@ fun rejectListing(listing: TicketListing, reviewerId: String, notes: String, now
 fun markListingPaidHeld(
     listing: TicketListing,
     buyerUserId: String,
-    paymentIntentId: String,
+    paymentReferenceId: String,
     chargeId: String?,
     now: Long
 ): TicketListing {
@@ -31,7 +31,7 @@ fun markListingPaidHeld(
         paymentStatus = PaymentStatuses.PAID_HELD,
         payoutStatus = PayoutStatuses.HELD,
         buyerUserId = buyerUserId,
-        paymentIntentId = paymentIntentId,
+        paymentIntentId = paymentReferenceId,
         chargeId = chargeId,
         updatedAt = now
     )

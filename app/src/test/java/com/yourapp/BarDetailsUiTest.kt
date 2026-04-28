@@ -2,9 +2,10 @@ package com.yourapp
 
 import com.yourapp.model.TicketListing
 import com.yourapp.model.User
+import com.yourapp.model.ProfilePost
+import com.yourapp.repository.ProfilePostWithCover
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.util.UUID
 
 class BarDetailsUiTest {
 
@@ -54,7 +55,7 @@ class BarDetailsUiTest {
     @Test
     fun `friends going only includes users in friend list`() {
         val alice = User(
-            id = UUID.fromString("11111111-1111-1111-1111-111111111111"),
+            id = "11111111-1111-1111-1111-111111111111",
             email = "alice@example.com",
             passwordHash = "hash",
             displayName = "Alice",
@@ -66,7 +67,7 @@ class BarDetailsUiTest {
             updatedAt = 1L
         )
         val bob = User(
-            id = UUID.fromString("22222222-2222-2222-2222-222222222222"),
+            id = "22222222-2222-2222-2222-222222222222",
             email = "bob@example.com",
             passwordHash = "hash",
             displayName = "Bob",
@@ -87,5 +88,48 @@ class BarDetailsUiTest {
         )
 
         assertEquals(listOf("Alice"), names)
+    }
+
+    @Test
+    fun `matching tagged posts prefers venue id and matches normalized venue name`() {
+        val posts = listOf(
+            ProfilePostWithCover(
+                post = ProfilePost(
+                    id = 1L,
+                    userId = "u1",
+                    caption = "At the rooftop",
+                    taggedVenueId = "venue-123",
+                    taggedVenueName = "Sky Club",
+                    createdAt = 1L
+                ),
+                coverPhotoUrl = null
+            ),
+            ProfilePostWithCover(
+                post = ProfilePost(
+                    id = 2L,
+                    userId = "u2",
+                    caption = "Name only match",
+                    taggedVenueId = null,
+                    taggedVenueName = "Sky Club",
+                    createdAt = 2L
+                ),
+                coverPhotoUrl = null
+            ),
+            ProfilePostWithCover(
+                post = ProfilePost(
+                    id = 3L,
+                    userId = "u3",
+                    caption = "Different venue",
+                    taggedVenueId = "venue-999",
+                    taggedVenueName = "Elsewhere",
+                    createdAt = 3L
+                ),
+                coverPhotoUrl = null
+            )
+        )
+
+        val matched = matchingTaggedPostsForVenue(posts, venueId = "venue-123", venueName = "Sky Club")
+
+        assertEquals(listOf(1L, 2L), matched.map { it.post.id })
     }
 }
