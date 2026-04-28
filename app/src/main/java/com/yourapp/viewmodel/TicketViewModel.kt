@@ -104,10 +104,10 @@ class TicketViewModel(
         }
     }
 
-    fun markPaidHeld(listingId: Long, buyerUserId: String, paymentIntentId: String, chargeId: String?) {
+    fun markPaidHeld(listingId: Long, buyerUserId: String, paymentReferenceId: String, chargeId: String?) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                ticketListingRepository.markPaidHeld(listingId, buyerUserId, paymentIntentId, chargeId)
+                ticketListingRepository.markPaidHeld(listingId, buyerUserId, paymentReferenceId, chargeId)
             }
             refreshAll(buyerUserId)
         }

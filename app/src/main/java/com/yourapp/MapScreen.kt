@@ -1,8 +1,18 @@
 package com.yourapp
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -29,7 +39,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.filled.Email
@@ -39,6 +52,7 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
@@ -46,22 +60,39 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberMarkerState
 import com.yourapp.model.Venue
+import com.yourapp.viewmodel.MapViewport
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import com.yourapp.ui.theme.NightLifeStyle
+import kotlinx.coroutines.flow.collectLatest
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
 fun NightLifeMapScreen(
     venues: List<Venue> = emptyList(),
+    onViewportChanged: (MapViewport) -> Unit = {},
+    resolveMapSearch: suspend (String) -> Result<Pair<LatLng, Float>> = {
+        Result.failure(IllegalStateException("resolveMapSearch not wired"))
+    },
     currentPage: Int = 2,
     onNavigateToHome: () -> Unit = {},
     onNavigateToChats: () -> Unit = {},
@@ -73,15 +104,69 @@ fun NightLifeMapScreen(
 ) {
     // Nashville Broadway coordinates
     val defaultLocation = LatLng(36.1612, -86.7775)
+    val userLocationMarkerState = rememberMarkerState(key = "user_location_pin", position = defaultLocation)
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(defaultLocation, 15f)
+        position = CameraPosition.fromLatLngZoom(defaultLocation, 17f)
     }
     val coroutineScope = rememberCoroutineScope()
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     val keyboardController = LocalSoftwareKeyboardController.current
     val searchFocusRequester = remember { FocusRequester() }
-    val markerStates = remember { mutableStateMapOf<String, MarkerState>() }
+    val markerRegistry = remember { mutableStateMapOf<String, MarkerState>() }
+    val snackbarHostState = remember { SnackbarHostState() }
+    var mapLoaded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var hasCenteredOnUserLocation by remember { mutableStateOf(false) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted && !hasCenteredOnUserLocation) {
+            val bestKnown = getBestLastKnownLocation(context)
+            if (bestKnown != null) {
+                val latLng = LatLng(bestKnown.latitude, bestKnown.longitude)
+                userLocationMarkerState.position = latLng
+                hasCenteredOnUserLocation = true
+                coroutineScope.launch {
+                    cameraPositionState.animate(
+                        update = CameraUpdateFactory.newLatLngZoom(latLng, 16f),
+                        durationMs = 700
+                    )
+                    onViewportChanged(mapViewportFromCamera(cameraPositionState))
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val hasFine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasFine || hasCoarse) {
+            val bestKnown = getBestLastKnownLocation(context)
+            if (bestKnown != null) {
+                val latLng = LatLng(bestKnown.latitude, bestKnown.longitude)
+                userLocationMarkerState.position = latLng
+                hasCenteredOnUserLocation = true
+                cameraPositionState.position = CameraPosition.fromLatLngZoom(latLng, 16f)
+            }
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
 
     LaunchedEffect(searchExpanded) {
         if (searchExpanded) {
@@ -90,13 +175,31 @@ fun NightLifeMapScreen(
         }
     }
 
+    LaunchedEffect(cameraPositionState, mapLoaded) {
+        if (!mapLoaded) return@LaunchedEffect
+        snapshotFlow { cameraPositionState.isMoving }
+            .distinctUntilChanged()
+            .filter { !it }
+            .debounce(320)
+            .collectLatest {
+                val viewport = mapViewportFromCamera(cameraPositionState)
+                onViewportChanged(viewport)
+            }
+    }
+
     val filteredVenues = remember(venues, searchQuery) {
+        val withValidCoords = venues.filter { venue ->
+            venue.latitude.isFinite() &&
+                venue.longitude.isFinite() &&
+                kotlin.math.abs(venue.latitude) <= 90.0 &&
+                kotlin.math.abs(venue.longitude) <= 180.0
+        }
         val query = searchQuery.trim()
         if (query.isEmpty()) {
-            venues
+            withValidCoords
         } else {
             val lower = query.lowercase()
-            venues.filter { venue ->
+            withValidCoords.filter { venue ->
                 venue.name.lowercase().contains(lower) ||
                     (venue.address?.lowercase()?.contains(lower) == true) ||
                     venue.type.lowercase().contains(lower) ||
@@ -117,11 +220,19 @@ fun NightLifeMapScreen(
             .toSet()
     }
 
+    LaunchedEffect(venues.size, filteredVenues.size, searchQuery) {
+        Log.d(
+            "NightLifeMapScreen",
+            "markerPipeline venues=${venues.size} filtered=${filteredVenues.size} searchQuery='${searchQuery.trim()}'"
+        )
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("NightLife Map", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
@@ -131,7 +242,7 @@ fun NightLifeMapScreen(
         },
         bottomBar = {
             BottomAppBar(
-                containerColor = Color.White
+                containerColor = NightLifeStyle.Surface
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -142,35 +253,35 @@ fun NightLifeMapScreen(
                         Icon(
                             Icons.Filled.Home,
                             contentDescription = "Home",
-                            tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 0) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToChats ) {
                         Icon(
                             Icons.Filled.Email,
                             contentDescription = "Chats",
-                            tint = if (currentPage == 1) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 1) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToMap) {
                         Icon(
                             imageVector = Icons.Filled.Place,
                             contentDescription = "Map",
-                            tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 2) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToStore) {
                         Icon(
                             Icons.Filled.ShoppingCart,
                             contentDescription = "Store",
-                            tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 3) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToProfile) {
                         Icon(
                             Icons.Filled.Person,
                             contentDescription = "Profile",
-                            tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray
+                            tint = if (currentPage == 4) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                 }
@@ -181,38 +292,30 @@ fun NightLifeMapScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFFF1F5F9))
+                .background(NightLifeStyle.ScreenBackground)
         ) {
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
-                cameraPositionState = cameraPositionState
+                cameraPositionState = cameraPositionState,
+                properties = MapProperties(isMyLocationEnabled = false),
+                onMapLoaded = { mapLoaded = true }
             ) {
                 // User location pin (Nashville)
                 Marker(
-                    state = MarkerState(position = defaultLocation),
-                    title = "You are here (Broadway, Nashville)",
+                    state = userLocationMarkerState,
+                    title = "You are here",
                     icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
                 )
 
                 filteredVenues.forEach { venue ->
-                    val venuePosition = LatLng(venue.latitude, venue.longitude)
-                    val markerState = markerStates.getOrPut(venue.id) { MarkerState(position = venuePosition) }
-                    markerState.position = venuePosition
-                    val markerHue = if (topPopularVenueIds.contains(venue.id)) {
-                        BitmapDescriptorFactory.HUE_RED
-                    } else {
-                        BitmapDescriptorFactory.HUE_VIOLET
+                    key(venue.id) {
+                        VenueMapMarker(
+                            venue = venue,
+                            isTopPopular = topPopularVenueIds.contains(venue.id),
+                            markerRegistry = markerRegistry,
+                            onOpenBarDetails = onOpenBarDetails
+                        )
                     }
-                    Marker(
-                        state = markerState,
-                        title = venue.name,
-                        snippet = "${venue.type} • Rating: ${venue.rating ?: "N/A"} • Ratings: ${venue.userRatingCount ?: 0}",
-                        onClick = {
-                            onOpenBarDetails(venue.id)
-                            false
-                        },
-                        icon = BitmapDescriptorFactory.defaultMarker(markerHue)
-                    )
                 }
             }
 
@@ -233,18 +336,36 @@ fun NightLifeMapScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {
-                                if (filteredVenues.size == 1) {
-                                    val matchedVenue = filteredVenues.first()
-                                    val markerState = markerStates[matchedVenue.id]
-                                    coroutineScope.launch {
+                                val q = searchQuery.trim()
+                                if (q.isEmpty()) return@KeyboardActions
+                                coroutineScope.launch {
+                                    if (filteredVenues.size == 1) {
+                                        val matchedVenue = filteredVenues.first()
+                                        val markerState = markerRegistry[matchedVenue.id]
                                         val target = LatLng(matchedVenue.latitude, matchedVenue.longitude)
                                         cameraPositionState.animate(
                                             update = CameraUpdateFactory.newLatLngZoom(target, 17f),
                                             durationMs = 650
                                         )
                                         markerState?.showInfoWindow()
+                                        onViewportChanged(mapViewportFromCamera(cameraPositionState))
+                                        keyboardController?.hide()
+                                        return@launch
                                     }
-                                    keyboardController?.hide()
+                                    resolveMapSearch(q).fold(
+                                        onSuccess = { (latLng, zoom) ->
+                                            cameraPositionState.animate(
+                                                update = CameraUpdateFactory.newLatLngZoom(latLng, zoom),
+                                                durationMs = 900
+                                            )
+                                            onViewportChanged(mapViewportFromCamera(cameraPositionState))
+                                            searchQuery = ""
+                                            keyboardController?.hide()
+                                        },
+                                        onFailure = {
+                                            snackbarHostState.showSnackbar("Could not find that place")
+                                        }
+                                    )
                                 }
                             }
                         ),
@@ -281,7 +402,7 @@ fun NightLifeMapScreen(
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = "Open search",
-                                tint = Color(0xFF7C3AED)
+                                tint = NightLifeStyle.Accent
                             )
                             Text(
                                 text = "Search places",
@@ -294,4 +415,114 @@ fun NightLifeMapScreen(
             }
         }
     }
+}
+
+private fun mapViewportFromCamera(cameraPositionState: CameraPositionState): MapViewport {
+    val bounds = cameraPositionState.projection?.visibleRegion?.latLngBounds
+    val pos = cameraPositionState.position.target
+    if (bounds != null) {
+        val sw = bounds.southwest
+        val ne = bounds.northeast
+        val minLat = minOf(sw.latitude, ne.latitude)
+        val maxLat = maxOf(sw.latitude, ne.latitude)
+        val minLng = minOf(sw.longitude, ne.longitude)
+        val maxLng = maxOf(sw.longitude, ne.longitude)
+        return MapViewport(
+            centerLat = (minLat + maxLat) / 2.0,
+            centerLng = (minLng + maxLng) / 2.0,
+            minLat = minLat,
+            maxLat = maxLat,
+            minLng = minLng,
+            maxLng = maxLng
+        )
+    }
+    return fallbackViewportFromZoom(pos, cameraPositionState.position.zoom)
+}
+
+private fun getBestLastKnownLocation(context: Context): Location? {
+    val hasFine = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    val hasCoarse = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+    if (!hasFine && !hasCoarse) return null
+
+    val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        ?: return null
+    val providers = listOf(
+        LocationManager.GPS_PROVIDER,
+        LocationManager.NETWORK_PROVIDER,
+        LocationManager.PASSIVE_PROVIDER
+    )
+    return providers
+        .mapNotNull { provider ->
+            runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
+        }
+        .minByOrNull { it.accuracy }
+}
+
+private fun fallbackViewportFromZoom(target: LatLng, zoom: Float): MapViewport {
+    val z = zoom.toDouble().coerceIn(4.0, 21.0)
+    // Approximate a phone viewport half-size in pixels when map projection is temporarily unavailable.
+    val halfViewportPx = 450.0
+    val latRad = Math.toRadians(target.latitude)
+    val cosLat = cos(latRad).coerceAtLeast(0.2)
+    val metersPerPixel = 156543.03392 * cosLat / 2.0.pow(z)
+    val halfHeightMeters = metersPerPixel * halfViewportPx
+    val halfWidthMeters = metersPerPixel * halfViewportPx
+
+    val metersPerDegreeLat = 111320.0
+    val metersPerDegreeLng = metersPerDegreeLat * cosLat
+    val latHalf = (halfHeightMeters / metersPerDegreeLat).coerceAtLeast(0.003)
+    val lngHalf = (halfWidthMeters / metersPerDegreeLng).coerceAtLeast(0.003)
+
+    return MapViewport(
+        centerLat = target.latitude,
+        centerLng = target.longitude,
+        minLat = target.latitude - latHalf,
+        maxLat = target.latitude + latHalf,
+        minLng = target.longitude - lngHalf,
+        maxLng = target.longitude + lngHalf
+    )
+}
+
+@Composable
+private fun VenueMapMarker(
+    venue: Venue,
+    isTopPopular: Boolean,
+    markerRegistry: MutableMap<String, MarkerState>,
+    onOpenBarDetails: (String) -> Unit
+) {
+    val venuePosition = LatLng(venue.latitude, venue.longitude)
+    val state = rememberMarkerState(key = venue.id, position = venuePosition)
+    LaunchedEffect(venue.latitude, venue.longitude) {
+        state.position = LatLng(venue.latitude, venue.longitude)
+    }
+    DisposableEffect(venue.id, state) {
+        markerRegistry[venue.id] = state
+        onDispose {
+            if (markerRegistry[venue.id] === state) {
+                markerRegistry.remove(venue.id)
+            }
+        }
+    }
+    val markerHue = if (isTopPopular) {
+        BitmapDescriptorFactory.HUE_RED
+    } else {
+        BitmapDescriptorFactory.HUE_VIOLET
+    }
+    val ratingLabel = venue.rating?.toString() ?: "N/A"
+    Marker(
+        state = state,
+        title = venue.name,
+        snippet = "${venue.type} • Rating: $ratingLabel • Ratings: ${venue.userRatingCount ?: 0}",
+        onClick = {
+            onOpenBarDetails(venue.id)
+            false
+        },
+        icon = BitmapDescriptorFactory.defaultMarker(markerHue)
+    )
 }

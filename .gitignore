@@ -17,3 +17,10 @@ env/
 **/build/
 *.apk
 *.aar
+
+# Local worktree and nested project artifacts
+.worktrees/
+AndroidMobileApplication/.gradle/
+AndroidMobileApplication/.kotlin/
+AndroidMobileApplication/build/
+AndroidMobileApplication/env/
