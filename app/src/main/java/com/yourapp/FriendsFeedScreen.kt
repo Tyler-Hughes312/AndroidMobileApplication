@@ -68,10 +68,10 @@ fun NightLifeFriendsFeedScreen(
     onOpenSettings: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    val app = LocalContext.current.applicationContext as Application
+    val androidApplication = LocalContext.current.applicationContext as Application
     val nightlifeApp = LocalContext.current.applicationContext as? NightlifeApplication
     val appData = LocalAppData.current
-    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
+    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(androidApplication))
     var searchQuery by remember { mutableStateOf("") }
     val searchedUsers by viewModel.searchedUsers.collectAsState(initial = emptyList())
     val friendIds by viewModel.friendIds.collectAsState(initial = emptySet())
@@ -219,12 +219,16 @@ fun NightLifeFriendsFeedScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = {
-                                currentUserId?.let { uid -> viewModel.approveFriendRequest(uid, request) }
+                                currentUserId?.let { signedInUserId ->
+                                    viewModel.approveFriendRequest(signedInUserId, request)
+                                }
                             }
                         ) { Text("Approve") }
                         Button(
                             onClick = {
-                                currentUserId?.let { uid -> viewModel.denyFriendRequest(uid, request) }
+                                currentUserId?.let { signedInUserId ->
+                                    viewModel.denyFriendRequest(signedInUserId, request)
+                                }
                             }
                         ) { Text("Deny") }
                     }
@@ -291,8 +295,8 @@ fun NightLifeFriendsFeedScreen(
                         } else {
                             Button(
                                 onClick = {
-                                    currentUserId?.let { uid ->
-                                        viewModel.addFriend(uid, userId)
+                                    currentUserId?.let { signedInUserId ->
+                                        viewModel.addFriend(signedInUserId, userId)
                                     }
                                 }
                             ) {

@@ -93,8 +93,8 @@ fun NightLifeStoreScreen(
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: TicketViewModel = viewModel(factory = TicketViewModelFactory(app))
+    val androidApplication = LocalContext.current.applicationContext as Application
+    val viewModel: TicketViewModel = viewModel(factory = TicketViewModelFactory(androidApplication))
     val activeListings by viewModel.activeListings.collectAsState(initial = emptyList())
     val myListings by viewModel.myListings.collectAsState(initial = emptyList())
     val myPurchases by viewModel.myPurchases.collectAsState(initial = emptyList())

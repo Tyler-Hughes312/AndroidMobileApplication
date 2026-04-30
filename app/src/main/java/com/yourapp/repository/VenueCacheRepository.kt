@@ -72,12 +72,12 @@ class VenueCacheRepository(
                         )
                         .await()
                     Log.d(TAG, "refreshCityViewport success cityId=$cityId viewportKey=$viewportKey radiusM=$viewportRadiusMeters")
-                }.onFailure { err ->
+                }.onFailure { refreshError ->
                     Log.e(
                         TAG,
                         "refreshCityViewport failed (venues stay empty until this succeeds). " +
                             "Check: user signed in, Functions secret GOOGLE_PLACES_API_KEY, Places API (New) enabled on that key, redeploy functions.",
-                        err
+                        refreshError
                     )
                 }
                 endRefreshAttempt(cityId, viewportKey)
@@ -105,7 +105,7 @@ class VenueCacheRepository(
         minLng: Double,
         maxLng: Double
     ): List<FirestoreVenue> {
-        val snap = firestore.collection("city_cache")
+        val venueQuerySnapshot = firestore.collection("city_cache")
             .document(cityId)
             .collection("venues")
             .whereEqualTo("isNightlife", true)
@@ -114,23 +114,23 @@ class VenueCacheRepository(
             .get()
             .await()
 
-        return snap.documents.mapNotNull { doc ->
-            val lng = doc.getDouble("longitude") ?: return@mapNotNull null
-            if (lng < minLng || lng > maxLng) return@mapNotNull null
+        return venueQuerySnapshot.documents.mapNotNull { venueDocument ->
+            val longitude = venueDocument.getDouble("longitude") ?: return@mapNotNull null
+            if (longitude < minLng || longitude > maxLng) return@mapNotNull null
             FirestoreVenue(
-                id = doc.id,
+                id = venueDocument.id,
                 cityId = cityId,
-                cityName = doc.getString("cityName") ?: "",
-                name = doc.getString("name") ?: "Unknown",
-                latitude = doc.getDouble("latitude") ?: return@mapNotNull null,
-                longitude = lng,
-                address = doc.getString("address"),
-                rating = doc.getDouble("rating"),
-                userRatingCount = (doc.getLong("userRatingCount") ?: 0L).toInt(),
-                primaryType = doc.getString("primaryType"),
-                types = (doc.get("types") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList(),
-                updatedAt = doc.getLong("updatedAt") ?: 0L,
-                isNightlife = doc.getBoolean("isNightlife") ?: false
+                cityName = venueDocument.getString("cityName") ?: "",
+                name = venueDocument.getString("name") ?: "Unknown",
+                latitude = venueDocument.getDouble("latitude") ?: return@mapNotNull null,
+                longitude = longitude,
+                address = venueDocument.getString("address"),
+                rating = venueDocument.getDouble("rating"),
+                userRatingCount = (venueDocument.getLong("userRatingCount") ?: 0L).toInt(),
+                primaryType = venueDocument.getString("primaryType"),
+                types = (venueDocument.get("types") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList(),
+                updatedAt = venueDocument.getLong("updatedAt") ?: 0L,
+                isNightlife = venueDocument.getBoolean("isNightlife") ?: false
             )
         }
     }

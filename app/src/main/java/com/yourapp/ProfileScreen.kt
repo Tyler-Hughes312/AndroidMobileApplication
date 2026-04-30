@@ -130,10 +130,10 @@ fun NightLifeProfileScreen(
     onOpenSettings: () -> Unit = {},
     onOpenBarDetails: (String) -> Unit = {}
 ) {
-    val app = LocalContext.current.applicationContext as NightlifeApplication
+    val nightlifeApplication = LocalContext.current.applicationContext as NightlifeApplication
     val appData = LocalAppData.current
-    val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
-    val chatViewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
+    val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(nightlifeApplication))
+    val chatViewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(nightlifeApplication))
     val profileUser = viewModel.profileUser.collectAsState(initial = null).value
     val posts = viewModel.postsWithCover.collectAsState(initial = emptyList()).value
     val postCount = viewModel.postCount.collectAsState(initial = 0).value
@@ -159,9 +159,9 @@ fun NightLifeProfileScreen(
             if (profileUserId.isNullOrBlank()) null
             else {
                 val ownTonightVenueId = if (profileUserId == currentUserId) appData.currentUserTonightVenueId else null
-                val targetVenueId = ownTonightVenueId ?: app.goingRepository.getCurrentNightByUserId(profileUserId)?.venueId
+                val targetVenueId = ownTonightVenueId ?: nightlifeApplication.goingRepository.getCurrentNightByUserId(profileUserId)?.venueId
                 appData.venues.firstOrNull { it.id == targetVenueId }
-                    ?: targetVenueId?.let { venueId -> app.venueRepository.getById(venueId) }
+                    ?: targetVenueId?.let { venueId -> nightlifeApplication.venueRepository.getById(venueId) }
             }
         }
     }
@@ -587,7 +587,7 @@ fun NightLifeProfileScreen(
                     )
                     val storedPaths = selectedImageUris.mapNotNull { imageUri ->
                         uploadPhotoToFirebaseStorage(
-                            context = app,
+                            context = nightlifeApplication,
                             sourceUri = imageUri,
                             userId = currentUserId ?: ""
                         )
@@ -625,8 +625,8 @@ fun NightLifeProfileFollowersScreen(
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
+    val androidApplication = LocalContext.current.applicationContext as Application
+    val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(androidApplication))
     val followers = viewModel.followers.collectAsState(initial = emptyList()).value
     LaunchedEffect(profileUserId) {
         if (!profileUserId.isNullOrBlank()) viewModel.loadProfile(profileUserId)
@@ -660,8 +660,8 @@ fun NightLifeProfileFollowingScreen(
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
+    val androidApplication = LocalContext.current.applicationContext as Application
+    val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(androidApplication))
     val following = viewModel.following.collectAsState(initial = emptyList()).value
     LaunchedEffect(profileUserId) {
         if (!profileUserId.isNullOrBlank()) viewModel.loadProfile(profileUserId)
@@ -696,9 +696,9 @@ fun NightLifeProfilePostDetailScreen(
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
-    val app = LocalContext.current.applicationContext as Application
+    val androidApplication = LocalContext.current.applicationContext as Application
     val appData = LocalAppData.current
-    val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(app))
+    val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModelFactory(androidApplication))
     val profileUser = viewModel.profileUser.collectAsState(initial = null).value
     val postsWithCover = viewModel.postsWithCover.collectAsState(initial = emptyList()).value
     val inlineCommentInput = remember { mutableStateMapOf<Long, String>() }
@@ -1252,8 +1252,8 @@ private fun tryUploadPhotoToFirebaseStorage(
     userId: String
 ): String? {
     return try {
-        val app = FirebaseApp.initializeApp(context) ?: return null
-        val storage = FirebaseStorage.getInstance(app)
+        val firebaseApp = FirebaseApp.initializeApp(context) ?: return null
+        val storage = FirebaseStorage.getInstance(firebaseApp)
         val bytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() } ?: return null
         val storageUserId = FirebaseAuth.getInstance().currentUser?.uid ?: userId
         val remotePath = "profile_posts/$storageUserId/post_${System.currentTimeMillis()}.jpg"
@@ -1302,15 +1302,15 @@ private fun loadPostSocialState(profilePostId: Long, currentUserId: String?): Po
 
 private fun togglePostLike(profilePostId: Long, currentUserId: String) {
     val firestore = FirebaseFirestore.getInstance()
-    val id = socialDocId(profilePostId, currentUserId)
-    val ref = firestore.collection("post_likes").document(id)
-    val existing = runCatching { Tasks.await(ref.get()) }.getOrNull()
-    if (existing?.exists() == true) {
-        runCatching { Tasks.await(ref.delete()) }
+    val likeDocumentId = socialDocId(profilePostId, currentUserId)
+    val likeDocumentReference = firestore.collection("post_likes").document(likeDocumentId)
+    val existingLikeSnapshot = runCatching { Tasks.await(likeDocumentReference.get()) }.getOrNull()
+    if (existingLikeSnapshot?.exists() == true) {
+        runCatching { Tasks.await(likeDocumentReference.delete()) }
     } else {
         runCatching {
             Tasks.await(
-                ref.set(
+                likeDocumentReference.set(
                     mapOf(
                         "profilePostId" to profilePostId,
                         "userId" to currentUserId,
@@ -1324,20 +1324,20 @@ private fun togglePostLike(profilePostId: Long, currentUserId: String) {
 
 private fun loadPostComments(profilePostId: Long): List<PostCommentUi> {
     val firestore = FirebaseFirestore.getInstance()
-    val docs = runCatching {
+    val commentDocuments = runCatching {
         Tasks.await(
             firestore.collection("post_comments")
                 .whereEqualTo("profilePostId", profilePostId)
                 .get()
         ).documents
     }.getOrDefault(emptyList())
-    return docs
+    return commentDocuments
         .sortedBy { it.getLong("createdAt") ?: 0L }
-        .mapNotNull { doc ->
-            val text = doc.getString("text")?.trim().orEmpty()
+        .mapNotNull { commentDocument ->
+            val text = commentDocument.getString("text")?.trim().orEmpty()
             if (text.isBlank()) return@mapNotNull null
             PostCommentUi(
-                authorName = doc.getString("authorName").orEmpty().ifBlank { "User" },
+                authorName = commentDocument.getString("authorName").orEmpty().ifBlank { "User" },
                 text = text
             )
         }

@@ -22,7 +22,7 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
     private val firestore by lazy { FirebaseFirestore.getInstance() }
 
     suspend fun getById(id: Long): TicketListing? {
-        val doc = runCatching {
+        val listingDocument = runCatching {
             Tasks.await(
                 firestore.collection("ticketListings")
                     .whereEqualTo("localId", id)
@@ -30,7 +30,7 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
                     .get(Source.SERVER)
             ).documents.firstOrNull()
         }.getOrNull()
-        val remote = doc?.let { mapListingDoc(it) }
+        val remote = listingDocument?.let { mapListingDoc(it) }
         if (remote != null) {
             ticketListingDao.insert(remote)
             return remote
@@ -51,30 +51,30 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
     }
 
     suspend fun getBySellerId(sellerId: String): List<TicketListing> {
-        val docs = runCatching {
+        val sellerListingDocuments = runCatching {
             Tasks.await(
                 firestore.collection("ticketListings")
                     .whereEqualTo("sellerId", sellerId)
                     .get(Source.SERVER)
             ).documents
         }.getOrDefault(emptyList())
-        val mapped = docs.mapNotNull { mapListingDoc(it) }.sortedByDescending { it.createdAt }
+        val mapped = sellerListingDocuments.mapNotNull { mapListingDoc(it) }.sortedByDescending { it.createdAt }
         mapped.forEach { ticketListingDao.insert(it) }
         return mapped
     }
 
     suspend fun add(ticketListing: TicketListing) {
         val now = System.currentTimeMillis()
-        val docRef = if (ticketListing.id > 0) {
+        val listingDocumentReference = if (ticketListing.id > 0) {
             firestore.collection("ticketListings").document(ticketListing.id.toString())
         } else {
             firestore.collection("ticketListings").document()
         }
-        val resolvedId = ticketListing.id.takeIf { it > 0 } ?: stableLongFromId(docRef.id)
+        val resolvedId = ticketListing.id.takeIf { it > 0 } ?: stableLongFromId(listingDocumentReference.id)
         val resolvedListing = ticketListing.copy(id = resolvedId, updatedAt = now)
         runCatching {
             Tasks.await(
-                docRef.set(
+                listingDocumentReference.set(
                     mapOf(
                         "localId" to resolvedListing.id,
                         "sellerId" to resolvedListing.sellerId,
@@ -142,64 +142,68 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
 
     suspend fun delete(ticketListing: TicketListing) {
         runCatching {
-            val docs = Tasks.await(
+            val matchingListingQuerySnapshot = Tasks.await(
                 firestore.collection("ticketListings")
                     .whereEqualTo("localId", ticketListing.id)
                     .get()
             )
-            docs.documents.forEach { doc -> Tasks.await(doc.reference.delete()) }
+            matchingListingQuerySnapshot.documents.forEach { listingDocument ->
+                Tasks.await(listingDocument.reference.delete())
+            }
         }
         ticketListingDao.delete(ticketListing)
     }
 
     suspend fun deleteAll() {
         runCatching {
-            val docs = Tasks.await(firestore.collection("ticketListings").get())
-            docs.documents.forEach { doc -> Tasks.await(doc.reference.delete()) }
+            val listingQuerySnapshot = Tasks.await(firestore.collection("ticketListings").get())
+            listingQuerySnapshot.documents.forEach { listingDocument ->
+                Tasks.await(listingDocument.reference.delete())
+            }
         }
         ticketListingDao.deleteAll()
     }
 
     suspend fun syncFromFirebase(): List<TicketListing> {
-        val docs = runCatching {
+        val listingDocuments = runCatching {
             Tasks.await(firestore.collection("ticketListings").get(Source.SERVER)).documents
         }.getOrDefault(emptyList())
-        val mapped = docs.mapNotNull { mapListingDoc(it) }.sortedByDescending { it.createdAt }
+        val mapped = listingDocuments.mapNotNull { mapListingDoc(it) }.sortedByDescending { it.createdAt }
         mapped.forEach { ticketListingDao.insert(it) }
         return mapped
     }
 
-    private fun mapListingDoc(doc: com.google.firebase.firestore.DocumentSnapshot): TicketListing? {
-        val sellerId = doc.getString("sellerId") ?: return null
-        val eventName = doc.getString("eventName") ?: return null
-        val price = doc.getDouble("price") ?: 0.0
-        val qtyAvailable = (doc.getLong("qtyAvailable") ?: 0L).toInt()
-        val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
-        val localId = doc.getLong("localId") ?: stableLongFromId(doc.id)
+    private fun mapListingDoc(listingDocument: com.google.firebase.firestore.DocumentSnapshot): TicketListing? {
+        val sellerId = listingDocument.getString("sellerId") ?: return null
+        val eventName = listingDocument.getString("eventName") ?: return null
+        val price = listingDocument.getDouble("price") ?: 0.0
+        val quantityAvailable = (listingDocument.getLong("qtyAvailable") ?: 0L).toInt()
+        val createdAt = listingDocument.getLong("createdAt") ?: System.currentTimeMillis()
+        val localId = listingDocument.getLong("localId") ?: stableLongFromId(listingDocument.id)
         return TicketListing(
             id = localId,
             sellerId = sellerId,
-            eventId = doc.getLong("eventId"),
+            eventId = listingDocument.getLong("eventId"),
             eventName = eventName,
-            venue = doc.getString("venue"),
-            eventDate = doc.getLong("eventDate"),
+            venue = listingDocument.getString("venue"),
+            eventDate = listingDocument.getLong("eventDate"),
             price = price,
-            qtyAvailable = qtyAvailable,
+            qtyAvailable = quantityAvailable,
             createdAt = createdAt,
-            updatedAt = doc.getLong("updatedAt"),
-            ticketType = doc.getString("ticketType") ?: "mobile_qr",
-            verificationStatus = doc.getString("verificationStatus") ?: VerificationStatuses.PENDING_REVIEW,
-            verificationProofUrl = doc.getString("verificationProofUrl"),
-            verificationNotes = doc.getString("verificationNotes"),
-            paymentStatus = doc.getString("paymentStatus") ?: PaymentStatuses.UNPAID,
-            payoutStatus = doc.getString("payoutStatus") ?: PayoutStatuses.NOT_READY,
-            buyerUserId = doc.getString("buyerUserId"),
-            buyerConfirmedAt = doc.getLong("buyerConfirmedAt"),
-            paymentIntentId = doc.getString("paymentIntentId"),
-            chargeId = doc.getString("chargeId"),
-            payoutReference = doc.getString("payoutReference"),
-            reviewedBy = doc.getString("reviewedBy"),
-            reviewedAt = doc.getLong("reviewedAt")
+            updatedAt = listingDocument.getLong("updatedAt"),
+            ticketType = listingDocument.getString("ticketType") ?: "mobile_qr",
+            verificationStatus = listingDocument.getString("verificationStatus") ?: VerificationStatuses.PENDING_REVIEW,
+            verificationProofUrl = listingDocument.getString("verificationProofUrl"),
+            verificationNotes = listingDocument.getString("verificationNotes"),
+            paymentStatus = listingDocument.getString("paymentStatus") ?: PaymentStatuses.UNPAID,
+            payoutStatus = listingDocument.getString("payoutStatus") ?: PayoutStatuses.NOT_READY,
+            buyerUserId = listingDocument.getString("buyerUserId"),
+            buyerConfirmedAt = listingDocument.getLong("buyerConfirmedAt"),
+            paymentIntentId = listingDocument.getString("paymentIntentId"),
+            chargeId = listingDocument.getString("chargeId"),
+            payoutReference = listingDocument.getString("payoutReference"),
+            reviewedBy = listingDocument.getString("reviewedBy"),
+            reviewedAt = listingDocument.getLong("reviewedAt")
         )
     }
 

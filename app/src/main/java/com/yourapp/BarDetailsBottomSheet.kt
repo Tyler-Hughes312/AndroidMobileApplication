@@ -60,20 +60,20 @@ fun BarDetailsBottomSheet(
 ) {
     val context = LocalContext.current
     val appData = LocalAppData.current
-    val app = context.applicationContext as? NightlifeApplication
+    val nightlifeApplication = context.applicationContext as? NightlifeApplication
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val goingUserIds by produceState(initialValue = emptyList<String>(), venue.id, refreshKey) {
         value = withContext(Dispatchers.IO) {
-            val going = app?.goingRepository?.getCurrentNightByVenueId(venue.id).orEmpty()
-            going.map { it.userId }
+            val currentVenueGoings = nightlifeApplication?.goingRepository?.getCurrentNightByVenueId(venue.id).orEmpty()
+            currentVenueGoings.map { it.userId }
         }
     }
 
     val venuePhotos by produceState(initialValue = emptyList<Photo>(), venue.id) {
         value = withContext(Dispatchers.IO) {
-            val links = app?.venuePhotoRepository?.getByVenueId(venue.id).orEmpty()
-            links.mapNotNull { link -> app?.photoRepository?.getById(link.photoId) }
+            val venuePhotoLinks = nightlifeApplication?.venuePhotoRepository?.getByVenueId(venue.id).orEmpty()
+            venuePhotoLinks.mapNotNull { photoLink -> nightlifeApplication?.photoRepository?.getById(photoLink.photoId) }
         }
     }
     val taggedPosts by produceState(
@@ -81,7 +81,7 @@ fun BarDetailsBottomSheet(
         venue.id
     ) {
         value = withContext(Dispatchers.IO) {
-            app?.profilePostRepository?.getPostsWithCoverByTaggedVenueId(venue.id).orEmpty()
+            nightlifeApplication?.profilePostRepository?.getPostsWithCoverByTaggedVenueId(venue.id).orEmpty()
         }
     }
 

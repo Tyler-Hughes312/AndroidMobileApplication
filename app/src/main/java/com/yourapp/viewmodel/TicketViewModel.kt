@@ -127,8 +127,8 @@ class TicketViewModel(
 class TicketViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        val app = application as? NightlifeApplication
+        val nightlifeApplication = application as? NightlifeApplication
             ?: throw IllegalArgumentException("Application must be NightlifeApplication")
-        return TicketViewModel(app.ticketListingRepository) as T
+        return TicketViewModel(nightlifeApplication.ticketListingRepository) as T
     }
 }
