@@ -6,6 +6,28 @@ import {isNightlifePlace, nightlifeScore} from "./places";
 admin.initializeApp();
 const firestoreDatabase = admin.firestore();
 const placesApiKey = defineSecret("GOOGLE_PLACES_API_KEY");
+const CITY_CACHE_COLLECTION = "city_cache";
+const VENUES_COLLECTION = "venues";
+const LAST_REFRESHED_AT_FIELD = "lastRefreshedAt";
+const SAMPLED_VIEWPORT_KEYS_FIELD = "sampledViewportKeys";
+const GOOGLE_PLACES_SOURCE = "google_places";
+const UNKNOWN_PLACE_NAME = "Unknown";
+const FRESH_CACHE_REASON = "fresh_cache";
+const PLACES_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText";
+const PLACES_SEARCH_METHOD = "POST";
+const CONTENT_TYPE_HEADER = "Content-Type";
+const JSON_CONTENT_TYPE = "application/json";
+const GOOGLE_API_KEY_HEADER = "X-Goog-Api-Key";
+const GOOGLE_FIELD_MASK_HEADER = "X-Goog-FieldMask";
+const PLACES_FIELD_MASK =
+  "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.primaryType,places.types";
+const NIGHTLIFE_QUERY_TERMS = ["bars", "night clubs", "cocktail bars", "live music bars", "lounges"];
+const AUTHENTICATION_REQUIRED_MESSAGE = "Authentication required.";
+const MISSING_CITY_CENTER_MESSAGE = "Missing city and map center fields.";
+const PLACES_SEARCH_FAILURE_MESSAGE = "Places searchText failed";
+const UNAUTHENTICATED_ERROR_CODE = "unauthenticated";
+const INVALID_ARGUMENT_ERROR_CODE = "invalid-argument";
+const INTERNAL_ERROR_CODE = "internal";
 
 type RefreshRequest = {
   cityId: string;
@@ -39,23 +61,23 @@ function toFirestoreVenueDocId(placeId: string): string {
 
 export const refreshCityViewport = onCall({secrets: [placesApiKey]}, async (request) => {
   if (!request.auth) {
-    throw new HttpsError("unauthenticated", "Authentication required.");
+    throw new HttpsError(UNAUTHENTICATED_ERROR_CODE, AUTHENTICATION_REQUIRED_MESSAGE);
   }
 
   const data = request.data as Partial<RefreshRequest>;
   if (!data.cityId || data.centerLat == null || data.centerLng == null) {
-    throw new HttpsError("invalid-argument", "Missing city and map center fields.");
+    throw new HttpsError(INVALID_ARGUMENT_ERROR_CODE, MISSING_CITY_CENTER_MESSAGE);
   }
 
-  const cityCacheDocumentRef = firestoreDatabase.collection("city_cache").doc(data.cityId);
+  const cityCacheDocumentRef = firestoreDatabase.collection(CITY_CACHE_COLLECTION).doc(data.cityId);
   const now = Date.now();
   const monthMs = 30 * 24 * 60 * 60 * 1000;
   const existingCityCacheSnapshot = await cityCacheDocumentRef.get();
-  const lastRefreshedAt = existingCityCacheSnapshot.get("lastRefreshedAt") ?? 0;
-  const venueProbeSnapshot = await cityCacheDocumentRef.collection("venues").limit(13).get();
+  const lastRefreshedAt = existingCityCacheSnapshot.get(LAST_REFRESHED_AT_FIELD) ?? 0;
+  const venueProbeSnapshot = await cityCacheDocumentRef.collection(VENUES_COLLECTION).limit(13).get();
   const lowVenueCount = venueProbeSnapshot.size < 12;
   const viewportKey = (data.viewportKey ?? "").trim();
-  const sampledViewportKeys = (existingCityCacheSnapshot.get("sampledViewportKeys") as string[] | undefined) ?? [];
+  const sampledViewportKeys = (existingCityCacheSnapshot.get(SAMPLED_VIEWPORT_KEYS_FIELD) as string[] | undefined) ?? [];
   const viewportAlreadySampled = viewportKey !== "" && sampledViewportKeys.includes(viewportKey);
   if (
     existingCityCacheSnapshot.exists &&
@@ -63,14 +85,13 @@ export const refreshCityViewport = onCall({secrets: [placesApiKey]}, async (requ
     !lowVenueCount &&
     (viewportKey === "" || viewportAlreadySampled)
   ) {
-    return {refreshed: false, reason: "fresh_cache"};
+    return {refreshed: false, reason: FRESH_CACHE_REASON};
   }
 
-  const queryTerms = ["bars", "night clubs", "cocktail bars", "live music bars", "lounges"];
   const radiusMeters = Math.max(2000, Math.min(30000, Math.round(data.radiusMeters ?? 20000)));
   const allPlaces = new Map<string, PlaceResult>();
 
-  for (const textQuery of queryTerms) {
+  for (const textQuery of NIGHTLIFE_QUERY_TERMS) {
     const results = await searchText(textQuery, data.centerLat, data.centerLng, radiusMeters);
     for (const place of results) {
       const rawPlaceId = place.id;
@@ -81,11 +102,11 @@ export const refreshCityViewport = onCall({secrets: [placesApiKey]}, async (requ
   }
 
   const writeBatch = firestoreDatabase.batch();
-  const cityVenuesCollectionRef = cityCacheDocumentRef.collection("venues");
+  const cityVenuesCollectionRef = cityCacheDocumentRef.collection(VENUES_COLLECTION);
   let nightlifeVenueCount = 0;
 
   allPlaces.forEach((place, placeId) => {
-    const name = place.displayName?.text ?? "Unknown";
+    const name = place.displayName?.text ?? UNKNOWN_PLACE_NAME;
     const types = place.types ?? [];
     if (!isNightlifePlace(types, name, place.primaryType)) return;
 
@@ -109,7 +130,7 @@ export const refreshCityViewport = onCall({secrets: [placesApiKey]}, async (requ
         types,
         nightlifeScore: nightlifeScore(types, place.rating),
         isNightlife: true,
-        source: "google_places",
+        source: GOOGLE_PLACES_SOURCE,
         updatedAt: now,
         firstSeenAt: admin.firestore.FieldValue.serverTimestamp()
       },
@@ -126,7 +147,7 @@ export const refreshCityViewport = onCall({secrets: [placesApiKey]}, async (requ
     venueCount: nightlifeVenueCount
   };
   if (viewportKey !== "") {
-    cityMetadata.sampledViewportKeys = admin.firestore.FieldValue.arrayUnion(viewportKey);
+    cityMetadata[SAMPLED_VIEWPORT_KEYS_FIELD] = admin.firestore.FieldValue.arrayUnion(viewportKey);
   }
 
   writeBatch.set(cityCacheDocumentRef, cityMetadata, {merge: true});
@@ -141,13 +162,12 @@ async function searchText(
   longitude: number,
   radiusMeters: number
 ): Promise<PlaceResult[]> {
-  const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
-    method: "POST",
+  const response = await fetch(PLACES_SEARCH_URL, {
+    method: PLACES_SEARCH_METHOD,
     headers: {
-      "Content-Type": "application/json",
-      "X-Goog-Api-Key": placesApiKey.value(),
-      "X-Goog-FieldMask":
-        "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.primaryType,places.types"
+      [CONTENT_TYPE_HEADER]: JSON_CONTENT_TYPE,
+      [GOOGLE_API_KEY_HEADER]: placesApiKey.value(),
+      [GOOGLE_FIELD_MASK_HEADER]: PLACES_FIELD_MASK
     },
     body: JSON.stringify({
       textQuery: query,
@@ -163,9 +183,9 @@ async function searchText(
 
   if (!response.ok) {
     const errBody = await response.text();
-    console.error("Places searchText failed", response.status, errBody);
+    console.error(PLACES_SEARCH_FAILURE_MESSAGE, response.status, errBody);
     throw new HttpsError(
-      "internal",
+      INTERNAL_ERROR_CODE,
       `Places API HTTP ${response.status}: ${errBody.slice(0, 400)}`
     );
   }

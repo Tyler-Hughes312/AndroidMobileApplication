@@ -1,5 +1,7 @@
 package com.yourapp.payment
 
+import com.yourapp.HttpContentTypes
+import com.yourapp.SquareBackendConfig
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -19,7 +21,7 @@ data class SquareBuyerPaymentResult(
 
 class SquarePaymentService(
     private val client: OkHttpClient = OkHttpClient(),
-    private val baseUrl: String = "https://your-backend.example.com"
+    private val baseUrl: String = SquareBackendConfig.DEFAULT_BASE_URL
 ) {
     suspend fun createSellerOnboardingLink(
         sellerUserId: String,
@@ -29,19 +31,19 @@ class SquarePaymentService(
             .put("sellerUserId", sellerUserId)
             .put("sellerEmail", sellerEmail)
         val request = Request.Builder()
-            .url("$baseUrl/square/sellers/onboarding-link")
-            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .url("$baseUrl${SquareBackendConfig.SELLER_ONBOARDING_PATH}")
+            .post(payload.toString().toRequestBody(HttpContentTypes.APPLICATION_JSON.toMediaType()))
             .build()
         val response = client.newCall(request).execute()
         if (!response.isSuccessful) {
-            throw IllegalStateException("Could not start Square onboarding.")
+            throw IllegalStateException(SquareBackendConfig.SELLER_ONBOARDING_ERROR_MESSAGE)
         }
         val body = response.body?.string().orEmpty()
         val json = JSONObject(body)
         return SquareSellerOnboardingResult(
             sellerAccountId = json.getString("sellerAccountId"),
             onboardingUrl = json.getString("onboardingUrl"),
-            status = json.optString("status", "pending")
+            status = json.optString("status", SquareBackendConfig.DEFAULT_SELLER_STATUS)
         )
     }
 
@@ -57,18 +59,18 @@ class SquarePaymentService(
             .put("amount", amountDollars)
             .put("currency", currency)
         val request = Request.Builder()
-            .url("$baseUrl/square/payments/authorize")
-            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .url("$baseUrl${SquareBackendConfig.BUYER_PAYMENT_AUTHORIZATION_PATH}")
+            .post(payload.toString().toRequestBody(HttpContentTypes.APPLICATION_JSON.toMediaType()))
             .build()
         val response = client.newCall(request).execute()
         if (!response.isSuccessful) {
-            throw IllegalStateException("Could not authorize Square payment.")
+            throw IllegalStateException(SquareBackendConfig.PAYMENT_AUTHORIZATION_ERROR_MESSAGE)
         }
         val body = response.body?.string().orEmpty()
         val json = JSONObject(body)
         return SquareBuyerPaymentResult(
             paymentId = json.getString("paymentId"),
-            status = json.optString("status", "authorized")
+            status = json.optString("status", SquareBackendConfig.DEFAULT_PAYMENT_STATUS)
         )
     }
 }

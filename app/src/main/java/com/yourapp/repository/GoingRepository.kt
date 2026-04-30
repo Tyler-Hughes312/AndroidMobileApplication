@@ -8,6 +8,8 @@ import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import com.yourapp.FirestoreCollections
+import com.yourapp.FirestoreFields
 import com.yourapp.dao.GoingDao
 import com.yourapp.model.Going
 
@@ -29,8 +31,8 @@ class GoingRepository(private val goingDao: GoingDao) {
     suspend fun getByUserId(userId: String): List<Going> {
         val goingDocuments = runCatching {
             Tasks.await(
-                firestore.collection("going")
-                    .whereEqualTo("userId", userId)
+                firestore.collection(FirestoreCollections.GOING)
+                    .whereEqualTo(FirestoreFields.USER_ID, userId)
                     .get(Source.SERVER)
             ).documents
         }.onFailure { readError ->
@@ -44,8 +46,8 @@ class GoingRepository(private val goingDao: GoingDao) {
     suspend fun getByVenueId(venueId: String): List<Going> {
         val goingDocuments = runCatching {
             Tasks.await(
-                firestore.collection("going")
-                    .whereEqualTo("venueId", venueId)
+                firestore.collection(FirestoreCollections.GOING)
+                    .whereEqualTo(FirestoreFields.VENUE_ID, venueId)
                     .get(Source.SERVER)
             ).documents
         }.onFailure { readError ->
@@ -73,13 +75,13 @@ class GoingRepository(private val goingDao: GoingDao) {
         val docId = "${going.userId}_${going.venueId}"
         runCatching {
             Tasks.await(
-                firestore.collection("going")
+                firestore.collection(FirestoreCollections.GOING)
                     .document(docId)
                     .set(
                         mapOf(
-                            "userId" to going.userId,
-                            "venueId" to going.venueId,
-                            "createdAt" to going.createdAt
+                            FirestoreFields.USER_ID to going.userId,
+                            FirestoreFields.VENUE_ID to going.venueId,
+                            FirestoreFields.CREATED_AT to going.createdAt
                         )
                     )
             )
@@ -98,7 +100,7 @@ class GoingRepository(private val goingDao: GoingDao) {
         val docId = "${going.userId}_${going.venueId}"
         runCatching {
             Tasks.await(
-                firestore.collection("going")
+                firestore.collection(FirestoreCollections.GOING)
                     .document(docId)
                     .delete()
             )
@@ -131,7 +133,7 @@ class GoingRepository(private val goingDao: GoingDao) {
 
     suspend fun syncFromFirebase(): List<Going> {
         val goingDocuments = runCatching {
-            Tasks.await(firestore.collection("going").get(Source.SERVER)).documents
+            Tasks.await(firestore.collection(FirestoreCollections.GOING).get(Source.SERVER)).documents
         }.onFailure { readError ->
             Log.e(TAG, "syncFromFirebase Firestore read failed", readError)
         }.getOrDefault(emptyList())
@@ -141,9 +143,9 @@ class GoingRepository(private val goingDao: GoingDao) {
     }
 
     private fun mapGoingDoc(goingDocument: com.google.firebase.firestore.DocumentSnapshot): Going? {
-        val userId = goingDocument.getString("userId") ?: return null
-        val venueId = goingDocument.getString("venueId") ?: return null
-        val createdAt = goingDocument.getLong("createdAt") ?: System.currentTimeMillis()
+        val userId = goingDocument.getString(FirestoreFields.USER_ID) ?: return null
+        val venueId = goingDocument.getString(FirestoreFields.VENUE_ID) ?: return null
+        val createdAt = goingDocument.getLong(FirestoreFields.CREATED_AT) ?: System.currentTimeMillis()
         return Going(
             id = stableLongFromId(goingDocument.id),
             userId = userId,
@@ -185,7 +187,7 @@ class GoingRepository(private val goingDao: GoingDao) {
         val docId = "${userId}_${venueId}"
         runCatching {
             Tasks.await(
-                firestore.collection("going")
+                firestore.collection(FirestoreCollections.GOING)
                     .document(docId)
                     .delete()
             )

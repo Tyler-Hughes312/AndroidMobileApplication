@@ -53,6 +53,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
@@ -103,10 +104,10 @@ fun NightLifeMapScreen(
     onOpenBarDetails: (String) -> Unit = {}
 ) {
     // Nashville Broadway coordinates
-    val defaultLocation = LatLng(36.1612, -86.7775)
+    val defaultLocation = LatLng(DefaultMapLocation.LATITUDE, DefaultMapLocation.LONGITUDE)
     val userLocationMarkerState = rememberMarkerState(key = "user_location_pin", position = defaultLocation)
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(defaultLocation, 17f)
+        position = CameraPosition.fromLatLngZoom(defaultLocation, DefaultMapLocation.FULL_MAP_ZOOM)
     }
     val coroutineScope = rememberCoroutineScope()
     var searchExpanded by remember { mutableStateOf(false) }
@@ -231,11 +232,11 @@ fun NightLifeMapScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("NightLife Map", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                title = { Text(stringResource(R.string.map_title), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                        Icon(Icons.Filled.Notifications, contentDescription = stringResource(R.string.action_notifications))
                     }
                 }
             )
@@ -252,35 +253,35 @@ fun NightLifeMapScreen(
                     IconButton(onClick = onNavigateToHome) {
                         Icon(
                             Icons.Filled.Home,
-                            contentDescription = "Home",
+                            contentDescription = stringResource(R.string.nav_home),
                             tint = if (currentPage == 0) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToChats ) {
                         Icon(
                             Icons.Filled.Email,
-                            contentDescription = "Chats",
+                            contentDescription = stringResource(R.string.nav_chats),
                             tint = if (currentPage == 1) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToMap) {
                         Icon(
                             imageVector = Icons.Filled.Place,
-                            contentDescription = "Map",
+                            contentDescription = stringResource(R.string.nav_map),
                             tint = if (currentPage == 2) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToStore) {
                         Icon(
                             Icons.Filled.ShoppingCart,
-                            contentDescription = "Store",
+                            contentDescription = stringResource(R.string.nav_store),
                             tint = if (currentPage == 3) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
                     IconButton(onClick = onNavigateToProfile) {
                         Icon(
                             Icons.Filled.Person,
-                            contentDescription = "Profile",
+                            contentDescription = stringResource(R.string.nav_profile),
                             tint = if (currentPage == 4) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
@@ -303,7 +304,7 @@ fun NightLifeMapScreen(
                 // User location pin (Nashville)
                 Marker(
                     state = userLocationMarkerState,
-                    title = "You are here",
+                    title = stringResource(R.string.map_user_location_title),
                     icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
                 )
 
@@ -363,15 +364,15 @@ fun NightLifeMapScreen(
                                             keyboardController?.hide()
                                         },
                                         onFailure = {
-                                            snackbarHostState.showSnackbar("Could not find that place")
+                                            snackbarHostState.showSnackbar(context.getString(R.string.map_search_not_found))
                                         }
                                     )
                                 }
                             }
                         ),
-                        placeholder = { Text("Search bars, clubs, streets...") },
+                        placeholder = { Text(stringResource(R.string.map_search_placeholder)) },
                         leadingIcon = {
-                            Icon(Icons.Filled.Search, contentDescription = "Search")
+                            Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.map_search_content_description))
                         },
                         trailingIcon = {
                             IconButton(onClick = {
@@ -382,7 +383,7 @@ fun NightLifeMapScreen(
                                     keyboardController?.hide()
                                 }
                             }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Close search")
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.map_close_search_content_description))
                             }
                         }
                     )
@@ -401,11 +402,11 @@ fun NightLifeMapScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Search,
-                                contentDescription = "Open search",
+                                contentDescription = stringResource(R.string.map_open_search_content_description),
                                 tint = NightLifeStyle.Accent
                             )
                             Text(
-                                text = "Search places",
+                                text = stringResource(R.string.map_collapsed_search_label),
                                 modifier = Modifier.padding(start = 10.dp),
                                 color = Color(0xFF475569)
                             )

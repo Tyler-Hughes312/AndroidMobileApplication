@@ -21,7 +21,7 @@
         <!-- Google Cloud: restrict this key to Android app id edu.UC3M.whereuat + SHA-1 (debug/release/Play signing); enable Maps SDK for Android and Places. -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyBAq-8PYW4SqEcwHuMSUOphyHGuh2PJWaI" />
+            android:value="@string/google_maps_api_key" />
         <activity
             android:name="com.yourapp.MainActivity"
             android:exported="true"

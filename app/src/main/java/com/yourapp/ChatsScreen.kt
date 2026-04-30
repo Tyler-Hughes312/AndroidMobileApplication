@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -129,11 +130,11 @@ fun NightLifeChatScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                title = { Text(stringResource(R.string.brand_name), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings))
                     }
                 }
             )
@@ -144,7 +145,7 @@ fun NightLifeChatScreen(
                 containerColor = Color(0xFF7C3AED),
                 contentColor = Color.White
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "New chat")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.chat_new_content_description))
             }
         },
         bottomBar = {
@@ -155,19 +156,19 @@ fun NightLifeChatScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onNavigateToHome) {
-                        Icon(Icons.Filled.Home, contentDescription = "Home", tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Home, contentDescription = stringResource(R.string.nav_home), tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray)
                     }
                     IconButton(onClick = onNavigateToChats) {
-                        Icon(Icons.Filled.Email, contentDescription = "Chats", tint = if (selectedTab == 1) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Email, contentDescription = stringResource(R.string.nav_chats), tint = if (selectedTab == 1) Color(0xFF7C3AED) else Color.Gray)
                     }
                     IconButton(onClick = onNavigateToMap) {
-                        Icon(Icons.Filled.Place, contentDescription = "Map", tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Blue)
+                        Icon(Icons.Filled.Place, contentDescription = stringResource(R.string.nav_map), tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Blue)
                     }
                     IconButton(onClick = onNavigateToStore) {
-                        Icon(Icons.Filled.ShoppingCart, contentDescription = "Store", tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.ShoppingCart, contentDescription = stringResource(R.string.nav_store), tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray)
                     }
                     IconButton(onClick = onNavigateToProfile) {
-                        Icon(Icons.Filled.Person, contentDescription = "Profile", tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.nav_profile), tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray)
                     }
                 }
             }
@@ -192,7 +193,7 @@ fun NightLifeChatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Search chats") },
+                placeholder = { Text(stringResource(R.string.chat_search_placeholder)) },
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF7C3AED))
                 },
@@ -212,8 +213,8 @@ fun NightLifeChatScreen(
             )
             if (filteredThreads.isEmpty()) {
                 Text(
-                    if (threads.isEmpty()) "No chats yet. Tap + to start a conversation."
-                    else "No chats match your search.",
+                    if (threads.isEmpty()) stringResource(R.string.chat_no_threads)
+                    else stringResource(R.string.chat_no_search_results),
                     fontSize = 14.sp,
                     color = Color.Gray,
                     modifier = Modifier.padding(16.dp)
@@ -292,7 +293,7 @@ private fun NewChatSheet(
                 value = friendSearchQuery,
                 onValueChange = { friendSearchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search friends") },
+                placeholder = { Text(stringResource(R.string.chat_friends_search_placeholder)) },
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF7C3AED))
                 },
@@ -360,7 +361,7 @@ private fun NewChatSheet(
             val count = selectedFriends.size
             when {
                 count == 0 -> Text(
-                    "Select one friend for 1:1 or multiple for a group.",
+                    stringResource(R.string.chat_select_friend_hint),
                     fontSize = 12.sp,
                     color = Color.Gray,
                     modifier = Modifier.padding(top = 8.dp)
@@ -372,7 +373,7 @@ private fun NewChatSheet(
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Start 1:1 chat") }
+                ) { Text(stringResource(R.string.chat_start_direct)) }
                 else -> Button(
                     onClick = {
                         currentUserId?.let { signedInUserId ->
@@ -380,7 +381,7 @@ private fun NewChatSheet(
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Create group ($count people)") }
+                ) { Text(stringResource(R.string.chat_create_group, count)) }
             }
         }
     }
@@ -398,12 +399,12 @@ private fun ChatThreadRow(
         null
     }
     val displayName = when {
-        item.otherParticipants.isEmpty() -> "Unknown"
+        item.otherParticipants.isEmpty() -> stringResource(R.string.chat_unknown_user)
         item.otherParticipants.size == 1 -> {
             val otherParticipant = item.otherParticipants[0]
             otherParticipant.displayName ?: otherParticipant.email.substringBefore("@")
         }
-        else -> "Group (${item.otherParticipants.size})"
+        else -> stringResource(R.string.chat_group_title, item.otherParticipants.size)
     }
     Row(
         modifier = Modifier

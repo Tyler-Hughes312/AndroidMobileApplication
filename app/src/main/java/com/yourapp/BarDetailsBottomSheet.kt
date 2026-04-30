@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,21 +116,21 @@ fun BarDetailsBottomSheet(
                     )
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close")
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close))
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatChip(label = "Total going", value = goingUserIds.distinct().size.toString())
-                StatChip(label = "Friends going", value = friendsGoing.size.toString())
+                StatChip(label = stringResource(R.string.bar_details_total_going), value = goingUserIds.distinct().size.toString())
+                StatChip(label = stringResource(R.string.bar_details_friends_going), value = friendsGoing.size.toString())
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Friends going", style = MaterialTheme.typography.titleMedium)
+            Text(text = stringResource(R.string.bar_details_friends_going), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
             if (friendsGoing.isEmpty()) {
-                Text("No friends from your network are marked going yet.", color = Color.Gray, fontSize = 13.sp)
+                Text(stringResource(R.string.bar_details_no_friends_going), color = Color.Gray, fontSize = 13.sp)
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(friendsGoing) { name ->
@@ -148,7 +149,7 @@ fun BarDetailsBottomSheet(
             Text(text = "Photos", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
             if (venuePhotos.isEmpty()) {
-                Text("No photos yet.", color = Color.Gray, fontSize = 13.sp)
+                Text(stringResource(R.string.bar_details_no_photos), color = Color.Gray, fontSize = 13.sp)
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(venuePhotos, key = { it.id }) { photo ->
@@ -166,7 +167,7 @@ fun BarDetailsBottomSheet(
             Text(text = "Tagged posts", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
             if (venueTaggedPosts.isEmpty()) {
-                Text("No posts tagged at this venue yet.", color = Color.Gray, fontSize = 13.sp)
+                Text(stringResource(R.string.bar_details_no_tagged_posts), color = Color.Gray, fontSize = 13.sp)
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(venueTaggedPosts, key = { it.post.id }) { taggedPost ->
@@ -205,7 +206,7 @@ fun BarDetailsBottomSheet(
                     onClick = onOpenTickets,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("View tickets (${matchingTickets.size})")
+                    Text(stringResource(R.string.bar_details_view_tickets, matchingTickets.size))
                 }
             }
 
@@ -215,14 +216,14 @@ fun BarDetailsBottomSheet(
                     onClick = { onCheckOut(venue) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Check out")
+                    Text(stringResource(R.string.bar_details_check_out))
                 }
             } else {
                 Button(
                     onClick = { onCheckIn(venue) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Check in")
+                    Text(stringResource(R.string.bar_details_check_in))
                 }
             }
         }
@@ -243,7 +244,7 @@ private fun StatChip(label: String, value: String) {
 private fun ReviewCard(author: String, rating: Int, body: String) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text("$author • $rating/5", fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
+            Text(stringResource(R.string.bar_details_rating_format, author, rating), fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
             Spacer(modifier = Modifier.height(4.dp))
             Text(body, color = Color(0xFF475569), fontSize = 13.sp)
         }
@@ -263,13 +264,13 @@ private fun VenuePhotoPreview(
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
-            contentDescription = "Venue photo",
+            contentDescription = stringResource(R.string.bar_details_venue_photo_content_description),
             modifier = modifier,
             contentScale = ContentScale.Crop
         )
     } else {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text("No photo", color = Color(0xFF64748B), fontSize = 12.sp)
+            Text(stringResource(R.string.bar_details_no_photo), color = Color(0xFF64748B), fontSize = 12.sp)
         }
     }
 }
