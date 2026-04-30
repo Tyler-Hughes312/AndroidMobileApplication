@@ -7,6 +7,9 @@ import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import com.yourapp.FirestoreCollections
+import com.yourapp.FirestoreFields
+import com.yourapp.LogMessages
 import com.yourapp.dao.PhotoDao
 import com.yourapp.dao.ProfilePostDao
 import com.yourapp.model.ProfilePost
@@ -28,15 +31,15 @@ class ProfilePostRepository(
     private val identityCache = mutableMapOf<String, Set<String>>()
 
     suspend fun getById(id: Long): ProfilePost? {
-        val doc = runCatching {
+        val postDocument = runCatching {
             Tasks.await(
-                firestore.collection("profile_posts")
-                    .whereEqualTo("localId", id)
+                firestore.collection(FirestoreCollections.PROFILE_POSTS)
+                    .whereEqualTo(FirestoreFields.LOCAL_ID, id)
                     .limit(1)
                     .get(Source.SERVER)
             ).documents.firstOrNull()
         }.getOrNull()
-        val remote = doc?.let { mapPostDoc(it) }
+        val remote = postDocument?.let { mapPostDocument(it) }
         if (remote != null) {
             safeInsert(remote)
             return remote
@@ -51,26 +54,26 @@ class ProfilePostRepository(
 
     suspend fun getByUserId(userId: String): List<ProfilePost> {
         val identities = resolveUserIdentityCandidates(userId)
-        val docsByLegacyField = identities.flatMap { identity ->
+        val documentsByLegacyUserField = identities.flatMap { identity ->
             runCatching {
                 Tasks.await(
-                    firestore.collection("profile_posts")
-                        .whereEqualTo("userId", identity)
+                    firestore.collection(FirestoreCollections.PROFILE_POSTS)
+                        .whereEqualTo(FirestoreFields.USER_ID, identity)
                         .get(Source.SERVER)
                 ).documents
             }.getOrDefault(emptyList())
         }
-        val docsByOwnerIds = identities.flatMap { identity ->
+        val documentsByOwnerIdentityIds = identities.flatMap { identity ->
             runCatching {
                 Tasks.await(
-                    firestore.collection("profile_posts")
-                        .whereArrayContains("ownerIdentityIds", identity)
+                    firestore.collection(FirestoreCollections.PROFILE_POSTS)
+                        .whereArrayContains(FirestoreFields.OWNER_IDENTITY_IDS, identity)
                         .get(Source.SERVER)
                 ).documents
             }.getOrDefault(emptyList())
         }
-        val docs = (docsByLegacyField + docsByOwnerIds).distinctBy { it.id }
-        val mapped = docs.mapNotNull { mapPostDoc(it) }.sortedByDescending { it.createdAt }
+        val postDocuments = (documentsByLegacyUserField + documentsByOwnerIdentityIds).distinctBy { it.id }
+        val mapped = postDocuments.mapNotNull { mapPostDocument(it) }.sortedByDescending { it.createdAt }
         mapped.forEach { safeInsert(it) }
         return if (mapped.isNotEmpty()) mapped else profilePostDao.getByUserId(userId)
     }
@@ -90,14 +93,14 @@ class ProfilePostRepository(
     suspend fun getPostsWithCoverByTaggedVenueId(venueId: String): List<ProfilePostWithCover> {
         val trimmedVenueId = venueId.trim()
         if (trimmedVenueId.isBlank()) return emptyList()
-        val docs = runCatching {
+        val taggedVenuePostDocuments = runCatching {
             Tasks.await(
-                firestore.collection("profile_posts")
-                    .whereEqualTo("taggedVenueId", trimmedVenueId)
+                firestore.collection(FirestoreCollections.PROFILE_POSTS)
+                    .whereEqualTo(FirestoreFields.TAGGED_VENUE_ID, trimmedVenueId)
                     .get(Source.SERVER)
             ).documents
         }.getOrDefault(emptyList())
-        val mapped = docs.mapNotNull { mapPostDoc(it) }.sortedByDescending { it.createdAt }
+        val mapped = taggedVenuePostDocuments.mapNotNull { mapPostDocument(it) }.sortedByDescending { it.createdAt }
         mapped.forEach { safeInsert(it) }
         val posts = if (mapped.isNotEmpty()) mapped else profilePostDao.getByTaggedVenueId(trimmedVenueId)
         val remoteCoverByPostId = fetchCoverPhotoUrlsFromRemote(posts.map { it.id })
@@ -111,32 +114,32 @@ class ProfilePostRepository(
     }
 
     suspend fun add(profilePost: ProfilePost): ProfilePost {
-        val docRef = if (profilePost.id > 0) {
-            firestore.collection("profile_posts").document(profilePost.id.toString())
+        val postDocumentReference = if (profilePost.id > 0) {
+            firestore.collection(FirestoreCollections.PROFILE_POSTS).document(profilePost.id.toString())
         } else {
-            firestore.collection("profile_posts").document()
+            firestore.collection(FirestoreCollections.PROFILE_POSTS).document()
         }
-        val resolvedId = profilePost.id.takeIf { it > 0 } ?: stableLongFromId(docRef.id)
+        val resolvedId = profilePost.id.takeIf { it > 0 } ?: stableLongFromId(postDocumentReference.id)
         val resolvedPost = profilePost.copy(id = resolvedId)
         val identityCandidates = resolveUserIdentityCandidates(resolvedPost.userId).toList()
         runCatching {
             Tasks.await(
-                docRef.set(
+                postDocumentReference.set(
                     mapOf(
-                        "localId" to resolvedPost.id,
-                        "userId" to resolvedPost.userId,
-                        "ownerIdentityIds" to identityCandidates,
-                        "caption" to resolvedPost.caption,
-                        "taggedVenueId" to resolvedPost.taggedVenueId,
-                        "taggedVenueName" to resolvedPost.taggedVenueName,
-                        "createdAt" to resolvedPost.createdAt
+                        FirestoreFields.LOCAL_ID to resolvedPost.id,
+                        FirestoreFields.USER_ID to resolvedPost.userId,
+                        FirestoreFields.OWNER_IDENTITY_IDS to identityCandidates,
+                        FirestoreFields.CAPTION to resolvedPost.caption,
+                        FirestoreFields.TAGGED_VENUE_ID to resolvedPost.taggedVenueId,
+                        FirestoreFields.TAGGED_VENUE_NAME to resolvedPost.taggedVenueName,
+                        FirestoreFields.CREATED_AT to resolvedPost.createdAt
                     )
                 )
             )
         }.onFailure { error ->
             Log.e(
                 TAG,
-                "Firestore write failed for profile post; keeping local copy. userId=${resolvedPost.userId}",
+                "${LogMessages.PROFILE_POST_LOCAL_FALLBACK} userId=${resolvedPost.userId}",
                 error
             )
         }
@@ -150,35 +153,37 @@ class ProfilePostRepository(
 
     suspend fun delete(profilePost: ProfilePost) {
         runCatching {
-            val docs = Tasks.await(
-                firestore.collection("profile_posts")
-                    .whereEqualTo("localId", profilePost.id)
+            val matchingPostQuerySnapshot = Tasks.await(
+                firestore.collection(FirestoreCollections.PROFILE_POSTS)
+                    .whereEqualTo(FirestoreFields.LOCAL_ID, profilePost.id)
                     .get()
             )
-            docs.documents.forEach { doc -> Tasks.await(doc.reference.delete()) }
+            matchingPostQuerySnapshot.documents.forEach { postDocument ->
+                Tasks.await(postDocument.reference.delete())
+            }
         }
         profilePostDao.delete(profilePost)
     }
 
     suspend fun syncFromFirebase(): List<ProfilePost> {
-        val docs = runCatching {
-            Tasks.await(firestore.collection("profile_posts").get(Source.SERVER)).documents
+        val postDocuments = runCatching {
+            Tasks.await(firestore.collection(FirestoreCollections.PROFILE_POSTS).get(Source.SERVER)).documents
         }.getOrDefault(emptyList())
-        val mapped = docs.mapNotNull { mapPostDoc(it) }.sortedByDescending { it.createdAt }
+        val mapped = postDocuments.mapNotNull { mapPostDocument(it) }.sortedByDescending { it.createdAt }
         mapped.forEach { safeInsert(it) }
         return mapped
     }
 
-    private fun mapPostDoc(doc: com.google.firebase.firestore.DocumentSnapshot): ProfilePost? {
-        val userId = doc.getString("userId") ?: return null
-        val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
-        val localId = doc.getLong("localId") ?: stableLongFromId(doc.id)
+    private fun mapPostDocument(postDocument: com.google.firebase.firestore.DocumentSnapshot): ProfilePost? {
+        val userId = postDocument.getString(FirestoreFields.USER_ID) ?: return null
+        val createdAt = postDocument.getLong(FirestoreFields.CREATED_AT) ?: System.currentTimeMillis()
+        val localId = postDocument.getLong(FirestoreFields.LOCAL_ID) ?: stableLongFromId(postDocument.id)
         return ProfilePost(
             id = localId,
             userId = userId,
-            caption = doc.getString("caption"),
-            taggedVenueId = doc.getString("taggedVenueId"),
-            taggedVenueName = doc.getString("taggedVenueName"),
+            caption = postDocument.getString(FirestoreFields.CAPTION),
+            taggedVenueId = postDocument.getString(FirestoreFields.TAGGED_VENUE_ID),
+            taggedVenueName = postDocument.getString(FirestoreFields.TAGGED_VENUE_NAME),
             createdAt = createdAt
         )
     }
@@ -196,18 +201,20 @@ class ProfilePostRepository(
         if (profilePostIds.isEmpty()) return emptyMap()
         val firstCoverByPostId = linkedMapOf<Long, String>()
         profilePostIds.distinct().chunked(10).forEach { chunk ->
-            val docs = runCatching {
+            val photoDocuments = runCatching {
                 Tasks.await(
-                    firestore.collection("photos")
-                        .whereIn("profilePostId", chunk)
+                    firestore.collection(FirestoreCollections.PHOTOS)
+                        .whereIn(FirestoreFields.PROFILE_POST_ID, chunk)
                         .get(Source.SERVER)
                 ).documents
             }.getOrDefault(emptyList())
 
-            docs.forEach { doc ->
-                val postId = doc.getLong("profilePostId") ?: return@forEach
+            photoDocuments.forEach { photoDocument ->
+                val postId = photoDocument.getLong(FirestoreFields.PROFILE_POST_ID) ?: return@forEach
                 if (firstCoverByPostId.containsKey(postId)) return@forEach
-                val cover = doc.getString("thumbnailUrl") ?: doc.getString("url") ?: return@forEach
+                val cover = photoDocument.getString(FirestoreFields.THUMBNAIL_URL)
+                    ?: photoDocument.getString(FirestoreFields.URL)
+                    ?: return@forEach
                 firstCoverByPostId[postId] = cover
             }
         }
@@ -217,24 +224,24 @@ class ProfilePostRepository(
     private suspend fun resolveUserIdentityCandidates(userId: String): Set<String> {
         identityCache[userId]?.let { return it }
         val ids = linkedSetOf(userId)
-        val directDoc = runCatching {
-            Tasks.await(firestore.collection("users").document(userId).get(Source.SERVER))
+        val directUserDocument = runCatching {
+            Tasks.await(firestore.collection(FirestoreCollections.USERS).document(userId).get(Source.SERVER))
         }.getOrNull()
-        if (directDoc?.exists() == true) {
-            ids += directDoc.id
-            directDoc.getString("localUserId")?.let { ids += it }
+        if (directUserDocument?.exists() == true) {
+            ids += directUserDocument.id
+            directUserDocument.getString(FirestoreFields.LOCAL_USER_ID)?.let { ids += it }
         }
-        val byLocal = runCatching {
+        val userDocumentByLocalId = runCatching {
             Tasks.await(
-                firestore.collection("users")
-                    .whereEqualTo("localUserId", userId)
+                firestore.collection(FirestoreCollections.USERS)
+                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, userId)
                     .limit(1)
                     .get(Source.SERVER)
             ).documents.firstOrNull()
         }.getOrNull()
-        if (byLocal != null) {
-            ids += byLocal.id
-            byLocal.getString("localUserId")?.let { ids += it }
+        if (userDocumentByLocalId != null) {
+            ids += userDocumentByLocalId.id
+            userDocumentByLocalId.getString(FirestoreFields.LOCAL_USER_ID)?.let { ids += it }
         }
         val resolved = ids.toSet()
         identityCache[userId] = resolved

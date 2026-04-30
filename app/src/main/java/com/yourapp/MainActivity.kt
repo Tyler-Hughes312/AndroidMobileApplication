@@ -532,8 +532,8 @@ class MainActivity : ComponentActivity() {
                     val currentUser = if (!activeUserId.isNullOrBlank()) {
                         val remoteCurrentDoc = runCatching {
                             Tasks.await(
-                                firestore.collection("users")
-                                    .whereEqualTo("localUserId", activeUserId)
+                                firestore.collection(FirestoreCollections.USERS)
+                                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, activeUserId)
                                     .limit(1)
                                     .get()
                             ).documents.firstOrNull()
@@ -541,7 +541,7 @@ class MainActivity : ComponentActivity() {
                         val directCurrentDoc = if (remoteCurrentDoc != null) {
                             remoteCurrentDoc
                         } else {
-                            runCatching { Tasks.await(firestore.collection("users").document(activeUserId).get()) }
+                            runCatching { Tasks.await(firestore.collection(FirestoreCollections.USERS).document(activeUserId).get()) }
                                 .getOrNull()
                                 ?.takeIf { it.exists() }
                         }
@@ -560,8 +560,8 @@ class MainActivity : ComponentActivity() {
                         val currentUserIds = mutableSetOf(currentUser.id)
                         runCatching {
                             Tasks.await(
-                                firestore.collection("users")
-                                    .whereEqualTo("localUserId", currentUser.id)
+                                firestore.collection(FirestoreCollections.USERS)
+                                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, currentUser.id)
                                     .limit(1)
                                     .get()
                             ).documents.firstOrNull()
@@ -570,8 +570,8 @@ class MainActivity : ComponentActivity() {
                         val firebaseFriendships = currentUserIds.flatMap { userId ->
                             runCatching {
                                 Tasks.await(
-                                    firestore.collection("friendships")
-                                        .whereEqualTo("userId", userId)
+                                    firestore.collection(FirestoreCollections.FRIENDSHIPS)
+                                        .whereEqualTo(FirestoreFields.USER_ID, userId)
                                         .get()
                                 ).documents
                             }.getOrDefault(emptyList())
@@ -580,29 +580,29 @@ class MainActivity : ComponentActivity() {
                         val acceptedRequestTargets = currentUserIds.flatMap { userId ->
                             runCatching {
                                 Tasks.await(
-                                    firestore.collection("friend_requests")
-                                        .whereEqualTo("fromUserId", userId)
-                                        .whereEqualTo("accepted", true)
+                                    firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
+                                        .whereEqualTo(FirestoreFields.FROM_USER_ID, userId)
+                                        .whereEqualTo(FirestoreFields.ACCEPTED, true)
                                         .get()
-                                ).documents.mapNotNull { it.getString("toUserId") }
+                                ).documents.mapNotNull { it.getString(FirestoreFields.TO_USER_ID) }
                             }.getOrDefault(emptyList())
                         }
 
                         val friendIds = (
-                            firebaseFriendships.mapNotNull { it.getString("friendId") } +
+                            firebaseFriendships.mapNotNull { it.getString(FirestoreFields.FRIEND_ID) } +
                                 acceptedRequestTargets
                             ).distinct()
                         friendIds.mapNotNull { friendId ->
                             val remoteFriendByLocalId = runCatching {
                                 Tasks.await(
-                                    firestore.collection("users")
-                                        .whereEqualTo("localUserId", friendId)
+                                    firestore.collection(FirestoreCollections.USERS)
+                                        .whereEqualTo(FirestoreFields.LOCAL_USER_ID, friendId)
                                         .limit(1)
                                         .get()
                                 ).documents.firstOrNull()
                             }.getOrNull()
                             val remoteFriendDoc = remoteFriendByLocalId ?: runCatching {
-                                Tasks.await(firestore.collection("users").document(friendId).get())
+                                Tasks.await(firestore.collection(FirestoreCollections.USERS).document(friendId).get())
                             }.getOrNull()?.takeIf { it.exists() }
                             remoteFriendDoc?.let { mapFirestoreUserToLocalUser(it, friendId) }
                         }
@@ -654,15 +654,15 @@ class MainActivity : ComponentActivity() {
         userDocumentSnapshot: com.google.firebase.firestore.DocumentSnapshot,
         fallbackLocalUserId: String
     ): User? {
-        val localUserId = userDocumentSnapshot.getString("localUserId") ?: fallbackLocalUserId
-        val email = userDocumentSnapshot.getString("email") ?: return null
-        val displayName = userDocumentSnapshot.getString("displayName")
-        val bio = userDocumentSnapshot.getString("bio")
-        val avatarUrl = userDocumentSnapshot.getString("avatarUrl")
-        val isPrivate = userDocumentSnapshot.getBoolean("isPrivate") ?: true
-        val userType = userDocumentSnapshot.getString("userType") ?: "standard"
-        val createdAt = userDocumentSnapshot.getLong("createdAt") ?: System.currentTimeMillis()
-        val updatedAt = userDocumentSnapshot.getLong("updatedAt")
+        val localUserId = userDocumentSnapshot.getString(FirestoreFields.LOCAL_USER_ID) ?: fallbackLocalUserId
+        val email = userDocumentSnapshot.getString(FirestoreFields.EMAIL) ?: return null
+        val displayName = userDocumentSnapshot.getString(FirestoreFields.DISPLAY_NAME)
+        val bio = userDocumentSnapshot.getString(FirestoreFields.BIO)
+        val avatarUrl = userDocumentSnapshot.getString(FirestoreFields.AVATAR_URL)
+        val isPrivate = userDocumentSnapshot.getBoolean(FirestoreFields.IS_PRIVATE) ?: true
+        val userType = userDocumentSnapshot.getString(FirestoreFields.USER_TYPE) ?: AuthDefaults.STANDARD_USER_TYPE
+        val createdAt = userDocumentSnapshot.getLong(FirestoreFields.CREATED_AT) ?: System.currentTimeMillis()
+        val updatedAt = userDocumentSnapshot.getLong(FirestoreFields.UPDATED_AT)
         return User(
             id = localUserId,
             email = email,
@@ -819,7 +819,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     )
                                     val firebaseUserId = firebaseAuth.currentUser?.uid
-                                        ?: return@withContext AuthResult.Error("Account created but no Firebase user found.")
+                                        ?: return@withContext AuthResult.Error(AuthMessages.ACCOUNT_CREATED_NO_FIREBASE_USER)
                                     val localUserId = uuidFromFirebaseUserId(firebaseUserId)
                                     val now = System.currentTimeMillis()
                                     val normalizedDisplayName = displayName.trim().takeIf { it.isNotBlank() }
@@ -834,20 +834,20 @@ class MainActivity : ComponentActivity() {
                                     }
                                     try {
                                         Tasks.await(
-                                            firestore.collection("users")
+                                            firestore.collection(FirestoreCollections.USERS)
                                                 .document(firebaseUserId)
                                                 .set(
                                                     mapOf(
-                                                        "firebaseUid" to firebaseUserId,
-                                                        "localUserId" to localUserId.toString(),
-                                                        "email" to normalizedEmail,
-                                                        "displayName" to normalizedDisplayName,
-                                                        "bio" to normalizedBio,
-                                                        "avatarUrl" to avatarUrl,
-                                                        "isPrivate" to true,
-                                                        "userType" to "standard",
-                                                        "createdAt" to now,
-                                                        "updatedAt" to now
+                                                        FirestoreFields.FIREBASE_UID to firebaseUserId,
+                                                        FirestoreFields.LOCAL_USER_ID to localUserId.toString(),
+                                                        FirestoreFields.EMAIL to normalizedEmail,
+                                                        FirestoreFields.DISPLAY_NAME to normalizedDisplayName,
+                                                        FirestoreFields.BIO to normalizedBio,
+                                                        FirestoreFields.AVATAR_URL to avatarUrl,
+                                                        FirestoreFields.IS_PRIVATE to true,
+                                                        FirestoreFields.USER_TYPE to AuthDefaults.STANDARD_USER_TYPE,
+                                                        FirestoreFields.CREATED_AT to now,
+                                                        FirestoreFields.UPDATED_AT to now
                                                     )
                                                 )
                                         )
@@ -857,9 +857,9 @@ class MainActivity : ComponentActivity() {
 
                                     AuthResult.Success(localUserId.toString())
                                 } catch (collisionError: FirebaseAuthUserCollisionException) {
-                                    AuthResult.Error("Email already in use.")
+                                    AuthResult.Error(AuthMessages.EMAIL_ALREADY_IN_USE)
                                 } catch (weakPasswordError: FirebaseAuthWeakPasswordException) {
-                                    AuthResult.Error("Password is too weak.")
+                                    AuthResult.Error(AuthMessages.WEAK_PASSWORD)
                                 } catch (registrationError: Exception) {
                                     AuthResult.Error(registrationError.message ?: "Could not create account.")
                                 }
@@ -884,36 +884,36 @@ class MainActivity : ComponentActivity() {
                                         )
                                     )
                                     val firebaseUserId = firebaseAuth.currentUser?.uid
-                                        ?: return@withContext AuthResult.Error("No Firebase user found.")
+                                        ?: return@withContext AuthResult.Error(AuthMessages.NO_FIREBASE_USER_FOUND)
                                     val localUserId = uuidFromFirebaseUserId(firebaseUserId)
                                     val now = System.currentTimeMillis()
                                     val userDoc = try {
                                         Tasks.await(
-                                            firestore.collection("users")
+                                            firestore.collection(FirestoreCollections.USERS)
                                                 .document(firebaseUserId)
                                                 .get()
                                         )
                                     } catch (_: Exception) {
                                         null
                                     }
-                                    val firestoreDisplayName = userDoc?.getString("displayName")
-                                    val firestoreBio = userDoc?.getString("bio")
-                                    val firestoreAvatarUrl = userDoc?.getString("avatarUrl")
-                                    val firestoreIsPrivate = userDoc?.getBoolean("isPrivate") ?: true
-                                    val firestoreUserType = userDoc?.getString("userType") ?: "standard"
-                                    val firestoreEmail = userDoc?.getString("email") ?: normalizedEmail
+                                    val firestoreDisplayName = userDoc?.getString(FirestoreFields.DISPLAY_NAME)
+                                    val firestoreBio = userDoc?.getString(FirestoreFields.BIO)
+                                    val firestoreAvatarUrl = userDoc?.getString(FirestoreFields.AVATAR_URL)
+                                    val firestoreIsPrivate = userDoc?.getBoolean(FirestoreFields.IS_PRIVATE) ?: true
+                                    val firestoreUserType = userDoc?.getString(FirestoreFields.USER_TYPE) ?: AuthDefaults.STANDARD_USER_TYPE
+                                    val firestoreEmail = userDoc?.getString(FirestoreFields.EMAIL) ?: normalizedEmail
                                     AuthResult.Success(localUserId.toString())
                                 } catch (invalidUserError: FirebaseAuthInvalidUserException) {
                                     val message = when (invalidUserError.errorCode) {
-                                        "ERROR_USER_NOT_FOUND" -> "No account found for that email."
-                                        "ERROR_USER_DISABLED" -> "This account is disabled."
-                                        else -> "Could not sign in to this account."
+                                        FirebaseAuthErrorCodes.USER_NOT_FOUND -> AuthMessages.NO_ACCOUNT_FOUND
+                                        FirebaseAuthErrorCodes.USER_DISABLED -> AuthMessages.ACCOUNT_DISABLED
+                                        else -> AuthMessages.SIGN_IN_ACCOUNT_FAILED
                                     }
                                     AuthResult.Error(message)
                                 } catch (invalidCredentialsError: FirebaseAuthInvalidCredentialsException) {
-                                    AuthResult.Error("Incorrect email or password.")
+                                    AuthResult.Error(AuthMessages.INCORRECT_EMAIL_OR_PASSWORD)
                                 } catch (networkError: FirebaseNetworkException) {
-                                    AuthResult.Error("Network error. Check internet and try again.")
+                                    AuthResult.Error(AuthMessages.NETWORK_ERROR)
                                 } catch (signInError: Exception) {
                                     AuthResult.Error(signInError.message ?: "Sign-in failed.")
                                 }
@@ -995,51 +995,51 @@ class MainActivity : ComponentActivity() {
     ): AuthResult {
         return try {
             if (result.resultCode != RESULT_OK) {
-                return AuthResult.Error("Google sign-in was cancelled.")
+                return AuthResult.Error(AuthMessages.GOOGLE_SIGN_IN_CANCELLED)
             }
             val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
             val account = task.getResult(ApiException::class.java)
-                ?: return AuthResult.Error("No Google account selected.")
+                ?: return AuthResult.Error(AuthMessages.NO_GOOGLE_ACCOUNT_SELECTED)
             val idToken = account.idToken
-                ?: return AuthResult.Error("Google sign-in token was missing.")
+                ?: return AuthResult.Error(AuthMessages.MISSING_GOOGLE_SIGN_IN_TOKEN)
             val credential = GoogleAuthProvider.getCredential(idToken, null)
             Tasks.await(firebaseAuth.signInWithCredential(credential))
             val firebaseUserId = firebaseAuth.currentUser?.uid
-                ?: return AuthResult.Error("No Firebase user found.")
+                ?: return AuthResult.Error(AuthMessages.NO_FIREBASE_USER_FOUND)
             val now = System.currentTimeMillis()
             val localUserId = uuidFromFirebaseUserId(firebaseUserId)
             val existingDoc = runCatching {
-                Tasks.await(firestore.collection("users").document(firebaseUserId).get())
+                Tasks.await(firestore.collection(FirestoreCollections.USERS).document(firebaseUserId).get())
             }.getOrNull()
-            val existingEmail = existingDoc?.getString("email")
-            val existingDisplayName = existingDoc?.getString("displayName")
-            val existingBio = existingDoc?.getString("bio")
-            val existingAvatarUrl = existingDoc?.getString("avatarUrl")
-            val existingIsPrivate = existingDoc?.getBoolean("isPrivate") ?: true
-            val existingUserType = existingDoc?.getString("userType") ?: "standard"
-            val existingCreatedAt = existingDoc?.getLong("createdAt")
+            val existingEmail = existingDoc?.getString(FirestoreFields.EMAIL)
+            val existingDisplayName = existingDoc?.getString(FirestoreFields.DISPLAY_NAME)
+            val existingBio = existingDoc?.getString(FirestoreFields.BIO)
+            val existingAvatarUrl = existingDoc?.getString(FirestoreFields.AVATAR_URL)
+            val existingIsPrivate = existingDoc?.getBoolean(FirestoreFields.IS_PRIVATE) ?: true
+            val existingUserType = existingDoc?.getString(FirestoreFields.USER_TYPE) ?: AuthDefaults.STANDARD_USER_TYPE
+            val existingCreatedAt = existingDoc?.getLong(FirestoreFields.CREATED_AT)
             val email = firebaseAuth.currentUser?.email ?: existingEmail
             if (email.isNullOrBlank()) {
-                return AuthResult.Error("Google account did not provide an email.")
+                return AuthResult.Error(AuthMessages.GOOGLE_ACCOUNT_EMAIL_MISSING)
             }
             val displayName = firebaseAuth.currentUser?.displayName ?: existingDisplayName
             val avatarUrl = firebaseAuth.currentUser?.photoUrl?.toString() ?: existingAvatarUrl
             runCatching {
                 Tasks.await(
-                    firestore.collection("users")
+                    firestore.collection(FirestoreCollections.USERS)
                         .document(firebaseUserId)
                         .set(
                             mapOf(
-                                "firebaseUid" to firebaseUserId,
-                                "localUserId" to localUserId,
-                                "email" to email,
-                                "displayName" to displayName,
-                                "bio" to existingBio,
-                                "avatarUrl" to avatarUrl,
-                                "isPrivate" to existingIsPrivate,
-                                "userType" to existingUserType,
-                                "createdAt" to (existingCreatedAt ?: now),
-                                "updatedAt" to now
+                                FirestoreFields.FIREBASE_UID to firebaseUserId,
+                                FirestoreFields.LOCAL_USER_ID to localUserId,
+                                FirestoreFields.EMAIL to email,
+                                FirestoreFields.DISPLAY_NAME to displayName,
+                                FirestoreFields.BIO to existingBio,
+                                FirestoreFields.AVATAR_URL to avatarUrl,
+                                FirestoreFields.IS_PRIVATE to existingIsPrivate,
+                                FirestoreFields.USER_TYPE to existingUserType,
+                                FirestoreFields.CREATED_AT to (existingCreatedAt ?: now),
+                                FirestoreFields.UPDATED_AT to now
                             ),
                             SetOptions.merge()
                         )
@@ -1047,9 +1047,9 @@ class MainActivity : ComponentActivity() {
             }
             AuthResult.Success(localUserId)
         } catch (apiException: ApiException) {
-            AuthResult.Error("Google sign-in failed (${apiException.statusCode}).")
+            AuthResult.Error("${AuthMessages.GOOGLE_SIGN_IN_FAILED} (${apiException.statusCode}).")
         } catch (googleSignInError: Exception) {
-            AuthResult.Error(googleSignInError.message ?: "Google sign-in failed.")
+            AuthResult.Error(googleSignInError.message ?: AuthMessages.GOOGLE_SIGN_IN_FAILED)
         }
     }
 
@@ -1064,7 +1064,8 @@ class MainActivity : ComponentActivity() {
         firebaseUserId: String
     ): String? {
         return try {
-            val remotePath = "auth_avatars/$firebaseUserId/avatar_${System.currentTimeMillis()}.jpg"
+            val remotePath = "${AuthAvatarStorageConfig.STORAGE_FOLDER}/$firebaseUserId/" +
+                "${AuthAvatarStorageConfig.STORAGE_FILE_PREFIX}${System.currentTimeMillis()}${AuthAvatarStorageConfig.STORAGE_IMAGE_EXTENSION}"
             val avatarStorageReference = firebaseStorage.reference.child(remotePath)
             Tasks.await(avatarStorageReference.putBytes(photoBytes))
             Tasks.await(avatarStorageReference.downloadUrl).toString()
@@ -1095,17 +1096,17 @@ class MainActivity : ComponentActivity() {
         val firestore = FirebaseFirestore.getInstance()
         val currentDoc = runCatching {
             if (!firebaseUserId.isNullOrBlank()) {
-                Tasks.await(firestore.collection("users").document(firebaseUserId).get())
+                Tasks.await(firestore.collection(FirestoreCollections.USERS).document(firebaseUserId).get())
             } else {
                 Tasks.await(
-                    firestore.collection("users")
-                        .whereEqualTo("localUserId", localUserId)
+                    firestore.collection(FirestoreCollections.USERS)
+                        .whereEqualTo(FirestoreFields.LOCAL_USER_ID, localUserId)
                         .limit(1)
                         .get()
                 ).documents.firstOrNull()
             }
         }.getOrNull()
-        val existingAvatarUrl = currentDoc?.getString("avatarUrl")
+        val existingAvatarUrl = currentDoc?.getString(FirestoreFields.AVATAR_URL)
         val avatarUrl = if (newProfilePhotoBytes != null && !firebaseUserId.isNullOrBlank()) {
             uploadAuthAvatarToStorage(
                 firebaseStorage = FirebaseStorage.getInstance(),
@@ -1119,24 +1120,24 @@ class MainActivity : ComponentActivity() {
         val firestoreUpdated = runCatching {
             val userDocuments = Tasks.await(
                 firestore
-                    .collection("users")
-                    .whereEqualTo("localUserId", localUserId)
+                    .collection(FirestoreCollections.USERS)
+                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, localUserId)
                     .limit(1)
                     .get()
             ).documents
             val userDocumentReference = userDocuments.firstOrNull()?.reference ?: firebaseUserId?.let {
-                firestore.collection("users").document(it)
+                firestore.collection(FirestoreCollections.USERS).document(it)
             }
             userDocumentReference?.let {
                 Tasks.await(
                     it.set(
                         mapOf(
-                            "localUserId" to localUserId,
-                            "displayName" to displayName,
-                            "bio" to bio,
-                            "avatarUrl" to avatarUrl,
-                            "isPrivate" to isPrivate,
-                            "updatedAt" to now
+                            FirestoreFields.LOCAL_USER_ID to localUserId,
+                            FirestoreFields.DISPLAY_NAME to displayName,
+                            FirestoreFields.BIO to bio,
+                            FirestoreFields.AVATAR_URL to avatarUrl,
+                            FirestoreFields.IS_PRIVATE to isPrivate,
+                            FirestoreFields.UPDATED_AT to now
                         ),
                         SetOptions.merge()
                     )

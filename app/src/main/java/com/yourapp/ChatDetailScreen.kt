@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -151,15 +152,15 @@ fun NightLifeChatDetailScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(NightLifeStyle.ScreenBackground)) {
         TopAppBar(
-            title = { Text("Chat", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            title = { Text(stringResource(R.string.chat_title), fontWeight = FontWeight.Bold, fontSize = 18.sp) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                 }
             },
             actions = {
                 IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings))
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface)
@@ -221,7 +222,7 @@ fun NightLifeChatDetailScreen(
                     )
                 }
             ) {
-                Icon(Icons.Filled.PhotoCamera, contentDescription = "Send photo", tint = NightLifeStyle.Accent)
+                Icon(Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.chat_send_photo_content_description), tint = NightLifeStyle.Accent)
             }
             IconButton(
                 onClick = {
@@ -232,13 +233,13 @@ fun NightLifeChatDetailScreen(
                     )
                 }
             ) {
-                Icon(Icons.Filled.Videocam, contentDescription = "Send video", tint = NightLifeStyle.Accent)
+                Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.chat_send_video_content_description), tint = NightLifeStyle.Accent)
             }
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Message...") },
+                placeholder = { Text(stringResource(R.string.chat_message_placeholder)) },
                 shape = RoundedCornerShape(24.dp)
             )
             IconButton(
@@ -249,7 +250,7 @@ fun NightLifeChatDetailScreen(
                     }
                 }
             ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.action_send))
             }
         }
     }
@@ -289,7 +290,7 @@ private fun MessageRow(
                     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
                     AsyncImage(
                         model = message.mediaUrl,
-                        contentDescription = "Image message",
+                        contentDescription = stringResource(R.string.chat_image_message_content_description),
                         modifier = Modifier
                             .fillMaxWidth(0.6f)
                             .height((screenWidth.value * 0.4f).dp)
@@ -363,7 +364,7 @@ private fun PendingMediaRow(
                 if (pending.status == "uploading") {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Button(onClick = onRetry) { Text("Retry") }
+                    Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
                 }
             }
         }
@@ -401,7 +402,7 @@ private fun FullscreenMediaViewer(
             } else {
                 AsyncImage(
                     model = mediaUrl,
-                    contentDescription = "Fullscreen image",
+                    contentDescription = stringResource(R.string.chat_fullscreen_image_content_description),
                     modifier = Modifier.fillMaxWidth()
                 )
             }

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.yourapp.database.NightlifeApplication
+import com.yourapp.MarketplaceReviewDefaults
 import com.yourapp.model.TicketListing
 import com.yourapp.model.TicketTypes
 import com.yourapp.model.VerificationStatuses.ACTIVE
@@ -66,9 +67,10 @@ class TicketViewModel(
                 }
                 val baselineAverage = if (sameMarket.isEmpty()) existing.filter { it.verificationStatus == ACTIVE }.map { it.price }.average() else sameMarket.map { it.price }.average()
                 val hasReasonablePrice = if (baselineAverage.isNaN() || baselineAverage <= 0.0) {
-                    price in 5.0..2000.0
+                    price in MarketplaceReviewDefaults.MIN_AUTO_APPROVAL_PRICE..MarketplaceReviewDefaults.MAX_AUTO_APPROVAL_PRICE
                 } else {
-                    price in (baselineAverage * 0.35)..(baselineAverage * 2.2)
+                    price in (baselineAverage * MarketplaceReviewDefaults.MIN_MARKET_PRICE_MULTIPLIER)..
+                        (baselineAverage * MarketplaceReviewDefaults.MAX_MARKET_PRICE_MULTIPLIER)
                 }
                 val autoApproved = proofUrl.isNotBlank() && qtyAvailable in 1..8 && hasReasonablePrice
                 ticketListingRepository.add(
@@ -82,7 +84,11 @@ class TicketViewModel(
                         ticketType = TicketTypes.MOBILE_QR,
                         verificationStatus = if (autoApproved) ACTIVE else PENDING_REVIEW,
                         verificationProofUrl = proofUrl,
-                        verificationNotes = if (autoApproved) "Auto-verified by marketplace checks." else "Needs manual verification due to outlier checks."
+                        verificationNotes = if (autoApproved) {
+                            MarketplaceReviewDefaults.AUTO_VERIFIED_NOTE
+                        } else {
+                            MarketplaceReviewDefaults.MANUAL_REVIEW_NOTE
+                        }
                     )
                 )
             }
@@ -117,7 +123,10 @@ class TicketViewModel(
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 ticketListingRepository.markBuyerConfirmed(listingId)
-                ticketListingRepository.markPayoutReleased(listingId, payoutReference = "manual_release")
+                ticketListingRepository.markPayoutReleased(
+                    listingId,
+                    payoutReference = MarketplaceReviewDefaults.MANUAL_PAYOUT_RELEASE_REFERENCE
+                )
             }
             refreshAll(currentUserId)
         }

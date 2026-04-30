@@ -80,6 +80,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -474,7 +475,7 @@ fun NightLifeProfileScreen(
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Text(
-                            text = "Where they are going tonight",
+                            text = stringResource(R.string.profile_where_they_are_going),
                             color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
@@ -983,7 +984,7 @@ private fun ProfileUsersListScaffold(
             if (users.isEmpty()) {
                 item {
                     Text(
-                        text = "No users yet.",
+                        text = stringResource(R.string.profile_no_users),
                         color = Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
@@ -1131,7 +1132,13 @@ private fun AddPostSheet(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (selectedImageUris.isEmpty()) "Select photos" else "Change photos")
+                Text(
+                    if (selectedImageUris.isEmpty()) {
+                        stringResource(R.string.profile_select_photos)
+                    } else {
+                        stringResource(R.string.profile_change_photos)
+                    }
+                )
             }
             if (selectedImageUris.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1256,7 +1263,8 @@ private fun tryUploadPhotoToFirebaseStorage(
         val storage = FirebaseStorage.getInstance(firebaseApp)
         val bytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() } ?: return null
         val storageUserId = FirebaseAuth.getInstance().currentUser?.uid ?: userId
-        val remotePath = "profile_posts/$storageUserId/post_${System.currentTimeMillis()}.jpg"
+        val remotePath = "${ProfilePostDefaults.STORAGE_FOLDER}/$storageUserId/" +
+            "${ProfilePostDefaults.STORAGE_FILE_PREFIX}${System.currentTimeMillis()}${ProfilePostDefaults.STORAGE_IMAGE_EXTENSION}"
         val fileRef = storage.reference.child(remotePath)
         Tasks.await(fileRef.putBytes(bytes))
         Tasks.await(fileRef.downloadUrl).toString()
@@ -1284,15 +1292,15 @@ private fun loadPostSocialState(profilePostId: Long, currentUserId: String?): Po
     val firestore = FirebaseFirestore.getInstance()
     val likeDocs = runCatching {
         Tasks.await(
-            firestore.collection("post_likes")
-                .whereEqualTo("profilePostId", profilePostId)
+            firestore.collection(FirestoreCollections.POST_LIKES)
+                .whereEqualTo(FirestoreFields.PROFILE_POST_ID, profilePostId)
                 .get()
         ).documents
     }.getOrDefault(emptyList())
     val likedByCurrentUser = if (currentUserId.isNullOrBlank()) {
         false
     } else {
-        likeDocs.any { it.getString("userId") == currentUserId }
+        likeDocs.any { it.getString(FirestoreFields.USER_ID) == currentUserId }
     }
     return PostSocialState(
         likedByCurrentUser = likedByCurrentUser,
@@ -1303,7 +1311,7 @@ private fun loadPostSocialState(profilePostId: Long, currentUserId: String?): Po
 private fun togglePostLike(profilePostId: Long, currentUserId: String) {
     val firestore = FirebaseFirestore.getInstance()
     val likeDocumentId = socialDocId(profilePostId, currentUserId)
-    val likeDocumentReference = firestore.collection("post_likes").document(likeDocumentId)
+    val likeDocumentReference = firestore.collection(FirestoreCollections.POST_LIKES).document(likeDocumentId)
     val existingLikeSnapshot = runCatching { Tasks.await(likeDocumentReference.get()) }.getOrNull()
     if (existingLikeSnapshot?.exists() == true) {
         runCatching { Tasks.await(likeDocumentReference.delete()) }
@@ -1312,9 +1320,9 @@ private fun togglePostLike(profilePostId: Long, currentUserId: String) {
             Tasks.await(
                 likeDocumentReference.set(
                     mapOf(
-                        "profilePostId" to profilePostId,
-                        "userId" to currentUserId,
-                        "createdAt" to System.currentTimeMillis()
+                        FirestoreFields.PROFILE_POST_ID to profilePostId,
+                        FirestoreFields.USER_ID to currentUserId,
+                        FirestoreFields.CREATED_AT to System.currentTimeMillis()
                     )
                 )
             )
@@ -1326,18 +1334,19 @@ private fun loadPostComments(profilePostId: Long): List<PostCommentUi> {
     val firestore = FirebaseFirestore.getInstance()
     val commentDocuments = runCatching {
         Tasks.await(
-            firestore.collection("post_comments")
-                .whereEqualTo("profilePostId", profilePostId)
+            firestore.collection(FirestoreCollections.POST_COMMENTS)
+                .whereEqualTo(FirestoreFields.PROFILE_POST_ID, profilePostId)
                 .get()
         ).documents
     }.getOrDefault(emptyList())
     return commentDocuments
-        .sortedBy { it.getLong("createdAt") ?: 0L }
+        .sortedBy { it.getLong(FirestoreFields.CREATED_AT) ?: 0L }
         .mapNotNull { commentDocument ->
-            val text = commentDocument.getString("text")?.trim().orEmpty()
+            val text = commentDocument.getString(FirestoreFields.TEXT)?.trim().orEmpty()
             if (text.isBlank()) return@mapNotNull null
             PostCommentUi(
-                authorName = commentDocument.getString("authorName").orEmpty().ifBlank { "User" },
+                authorName = commentDocument.getString(FirestoreFields.AUTHOR_NAME).orEmpty()
+                    .ifBlank { ProfilePostDefaults.COMMENT_AUTHOR_NAME },
                 text = text
             )
         }
@@ -1353,15 +1362,15 @@ private fun addPostComment(
     val firestore = FirebaseFirestore.getInstance()
     runCatching {
         Tasks.await(
-            firestore.collection("post_comments")
+            firestore.collection(FirestoreCollections.POST_COMMENTS)
                 .document()
                 .set(
                     mapOf(
-                        "profilePostId" to profilePostId,
-                        "userId" to userId,
-                        "authorName" to authorName,
-                        "text" to text,
-                        "createdAt" to System.currentTimeMillis()
+                        FirestoreFields.PROFILE_POST_ID to profilePostId,
+                        FirestoreFields.USER_ID to userId,
+                        FirestoreFields.AUTHOR_NAME to authorName,
+                        FirestoreFields.TEXT to text,
+                        FirestoreFields.CREATED_AT to System.currentTimeMillis()
                     )
                 )
         )
