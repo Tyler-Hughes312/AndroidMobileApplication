@@ -88,8 +88,8 @@ fun NightLifeChatDetailScreen(
     onOpenSettings: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
+    val androidApplication = LocalContext.current.applicationContext as Application
+    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(androidApplication))
     val messages by viewModel.messages.collectAsState(initial = emptyList())
     var inputText by remember { mutableStateOf("") }
     var fullScreenMediaUrl by remember { mutableStateOf<String?>(null) }
@@ -109,10 +109,10 @@ fun NightLifeChatDetailScreen(
             )
             pendingMedia.add(pending)
             viewModel.sendMediaMessage(threadId, currentUserId, it, "image", inputText.trim()) { success ->
-                val index = pendingMedia.indexOfFirst { msg -> msg.id == pendingId }
-                if (index >= 0) {
-                    if (success) pendingMedia.removeAt(index)
-                    else pendingMedia[index] = pendingMedia[index].copy(status = "failed")
+                val pendingMessageIndex = pendingMedia.indexOfFirst { pendingMessage -> pendingMessage.id == pendingId }
+                if (pendingMessageIndex >= 0) {
+                    if (success) pendingMedia.removeAt(pendingMessageIndex)
+                    else pendingMedia[pendingMessageIndex] = pendingMedia[pendingMessageIndex].copy(status = "failed")
                 }
             }
         }
@@ -130,10 +130,10 @@ fun NightLifeChatDetailScreen(
             )
             pendingMedia.add(pending)
             viewModel.sendMediaMessage(threadId, currentUserId, it, "video", inputText.trim()) { success ->
-                val index = pendingMedia.indexOfFirst { msg -> msg.id == pendingId }
-                if (index >= 0) {
-                    if (success) pendingMedia.removeAt(index)
-                    else pendingMedia[index] = pendingMedia[index].copy(status = "failed")
+                val pendingMessageIndex = pendingMedia.indexOfFirst { pendingMessage -> pendingMessage.id == pendingId }
+                if (pendingMessageIndex >= 0) {
+                    if (success) pendingMedia.removeAt(pendingMessageIndex)
+                    else pendingMedia[pendingMessageIndex] = pendingMedia[pendingMessageIndex].copy(status = "failed")
                 }
             }
         }
@@ -169,10 +169,10 @@ fun NightLifeChatDetailScreen(
             state = listState,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(messages, key = { it.id }) { msg ->
+            items(messages, key = { it.id }) { chatMessage ->
                 MessageRow(
-                    message = msg,
-                    isFromMe = msg.senderId == currentUserId,
+                    message = chatMessage,
+                    isFromMe = chatMessage.senderId == currentUserId,
                     onMediaTap = { mediaUrl, mediaType ->
                         fullScreenMediaUrl = mediaUrl
                         fullScreenMediaType = mediaType
@@ -312,8 +312,8 @@ private fun MessageRow(
                                 val url = message.mediaUrl ?: return@clickable
                                 onMediaTap(url, "video")
                             },
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
+                        factory = { viewContext ->
+                            VideoView(viewContext).apply {
                                 message.mediaUrl?.let { setVideoURI(Uri.parse(it)) }
                                 seekTo(1)
                             }
@@ -391,8 +391,8 @@ private fun FullscreenMediaViewer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(280.dp),
-                    factory = { ctx ->
-                        VideoView(ctx).apply {
+                    factory = { viewContext ->
+                        VideoView(viewContext).apply {
                             setVideoURI(Uri.parse(mediaUrl))
                             start()
                         }

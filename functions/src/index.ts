@@ -4,7 +4,7 @@ import {defineSecret} from "firebase-functions/params";
 import {isNightlifePlace, nightlifeScore} from "./places";
 
 admin.initializeApp();
-const db = admin.firestore();
+const firestoreDatabase = admin.firestore();
 const placesApiKey = defineSecret("GOOGLE_PLACES_API_KEY");
 
 type RefreshRequest = {
@@ -47,17 +47,22 @@ export const refreshCityViewport = onCall({secrets: [placesApiKey]}, async (requ
     throw new HttpsError("invalid-argument", "Missing city and map center fields.");
   }
 
-  const cityRef = db.collection("city_cache").doc(data.cityId);
+  const cityCacheDocumentRef = firestoreDatabase.collection("city_cache").doc(data.cityId);
   const now = Date.now();
   const monthMs = 30 * 24 * 60 * 60 * 1000;
-  const existing = await cityRef.get();
-  const lastRefreshedAt = existing.get("lastRefreshedAt") ?? 0;
-  const venueProbe = await cityRef.collection("venues").limit(13).get();
-  const lowVenueCount = venueProbe.size < 12;
+  const existingCityCacheSnapshot = await cityCacheDocumentRef.get();
+  const lastRefreshedAt = existingCityCacheSnapshot.get("lastRefreshedAt") ?? 0;
+  const venueProbeSnapshot = await cityCacheDocumentRef.collection("venues").limit(13).get();
+  const lowVenueCount = venueProbeSnapshot.size < 12;
   const viewportKey = (data.viewportKey ?? "").trim();
-  const sampledViewportKeys = (existing.get("sampledViewportKeys") as string[] | undefined) ?? [];
+  const sampledViewportKeys = (existingCityCacheSnapshot.get("sampledViewportKeys") as string[] | undefined) ?? [];
   const viewportAlreadySampled = viewportKey !== "" && sampledViewportKeys.includes(viewportKey);
-  if (existing.exists && now - lastRefreshedAt < monthMs && !lowVenueCount && (viewportKey === "" || viewportAlreadySampled)) {
+  if (
+    existingCityCacheSnapshot.exists &&
+    now - lastRefreshedAt < monthMs &&
+    !lowVenueCount &&
+    (viewportKey === "" || viewportAlreadySampled)
+  ) {
     return {refreshed: false, reason: "fresh_cache"};
   }
 
@@ -68,15 +73,15 @@ export const refreshCityViewport = onCall({secrets: [placesApiKey]}, async (requ
   for (const textQuery of queryTerms) {
     const results = await searchText(textQuery, data.centerLat, data.centerLng, radiusMeters);
     for (const place of results) {
-      const id = place.id;
-      if (!id) continue;
-      const docId = toFirestoreVenueDocId(id);
-      allPlaces.set(docId, {...place, id: docId});
+      const rawPlaceId = place.id;
+      if (!rawPlaceId) continue;
+      const venueDocumentId = toFirestoreVenueDocId(rawPlaceId);
+      allPlaces.set(venueDocumentId, {...place, id: venueDocumentId});
     }
   }
 
-  const batch = db.batch();
-  const venuesRef = cityRef.collection("venues");
+  const writeBatch = firestoreDatabase.batch();
+  const cityVenuesCollectionRef = cityCacheDocumentRef.collection("venues");
   let nightlifeVenueCount = 0;
 
   allPlaces.forEach((place, placeId) => {
@@ -89,8 +94,8 @@ export const refreshCityViewport = onCall({secrets: [placesApiKey]}, async (requ
     if (latitude == null || longitude == null) return;
     nightlifeVenueCount += 1;
 
-    batch.set(
-      venuesRef.doc(placeId),
+    writeBatch.set(
+      cityVenuesCollectionRef.doc(placeId),
       {
         cityId: data.cityId,
         cityName: data.cityId,
@@ -124,9 +129,9 @@ export const refreshCityViewport = onCall({secrets: [placesApiKey]}, async (requ
     cityMetadata.sampledViewportKeys = admin.firestore.FieldValue.arrayUnion(viewportKey);
   }
 
-  batch.set(cityRef, cityMetadata, {merge: true});
+  writeBatch.set(cityCacheDocumentRef, cityMetadata, {merge: true});
 
-  await batch.commit();
+  await writeBatch.commit();
   return {refreshed: true, cityId: data.cityId, upserted: nightlifeVenueCount};
 });
 

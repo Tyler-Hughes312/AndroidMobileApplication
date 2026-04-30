@@ -130,8 +130,8 @@ class VenueRepository(
                 longitude - lngDelta, longitude + lngDelta
             ).filter { calculateDistance(latitude, longitude, it.latitude, it.longitude) <= radiusInKm }
                 .sortedByDescending { popularityScore(it, latitude, longitude, radiusInKm) }
-        } catch (e: Exception) {
-            Log.e("VenueRepo", "API fetch failed", e)
+        } catch (placesFetchError: Exception) {
+            Log.e("VenueRepo", "API fetch failed", placesFetchError)
             return freshVenues
                 .sortedByDescending { popularityScore(it, latitude, longitude, radiusInKm) }
         }
@@ -155,13 +155,16 @@ class VenueRepository(
     }
 
     private fun calculateDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val r = 6371 // Earth radius in km
+        val earthRadiusKm = 6371.0
         val dLat = Math.toRadians(lat2 - lat1)
         val dLon = Math.toRadians(lon2 - lon1)
-        val a = sin(dLat / 2) * sin(dLat / 2) +
+        val haversineCentralAngleComponent = sin(dLat / 2) * sin(dLat / 2) +
                 cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
                 sin(dLon / 2) * sin(dLon / 2)
-        val c = 2 * atan2(sqrt(a), sqrt(1 - a))
-        return r * c
+        val angularDistanceRadians = 2 * atan2(
+            sqrt(haversineCentralAngleComponent),
+            sqrt(1 - haversineCentralAngleComponent)
+        )
+        return earthRadiusKm * angularDistanceRadians
     }
 }

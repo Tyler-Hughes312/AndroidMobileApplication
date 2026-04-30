@@ -109,7 +109,7 @@ class ChatViewModel(
             val startedAt = System.currentTimeMillis()
             val result = withContext(Dispatchers.IO) {
                 val selfIds = resolveUserIdentityCandidates(userId)
-                val snapshots = selfIds.flatMap { identity ->
+                val threadDocuments = selfIds.flatMap { identity ->
                     runCatching {
                         Tasks.await(
                             firestore.collection("chat_threads")
@@ -119,8 +119,8 @@ class ChatViewModel(
                     }.getOrDefault(emptyList())
                 }.distinctBy { it.id }
 
-                val allOtherParticipantIds = snapshots.flatMap { doc ->
-                    ((doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList())
+                val allOtherParticipantIds = threadDocuments.flatMap { threadDocument ->
+                    ((threadDocument.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList())
                         .filter { !selfIds.contains(it) }
                 }.distinct()
                 val prefetchedUsers = allOtherParticipantIds
@@ -128,19 +128,21 @@ class ChatViewModel(
                     .awaitAll()
                     .toMap()
 
-                snapshots.mapNotNull { doc ->
-                    val participantIds = (doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-                    val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
-                    val updatedAt = doc.getLong("updatedAt")
-                    val unreadCounts = ((doc.get("unreadCounts") as? Map<*, *>) ?: emptyMap<Any, Any>())
-                        .mapNotNull { (k, v) -> (k as? String)?.let { key -> key to ((v as? Number)?.toInt() ?: 0) } }
+                threadDocuments.mapNotNull { threadDocument ->
+                    val participantIds = (threadDocument.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                    val createdAt = threadDocument.getLong("createdAt") ?: System.currentTimeMillis()
+                    val updatedAt = threadDocument.getLong("updatedAt")
+                    val unreadCounts = ((threadDocument.get("unreadCounts") as? Map<*, *>) ?: emptyMap<Any, Any>())
+                        .mapNotNull { (participantIdKey, unreadCountValue) ->
+                            (participantIdKey as? String)?.let { key -> key to ((unreadCountValue as? Number)?.toInt() ?: 0) }
+                        }
                         .toMap()
-                    val newThreadFor = ((doc.get("newThreadFor") as? List<*>) ?: emptyList<Any>())
+                    val newThreadFor = ((threadDocument.get("newThreadFor") as? List<*>) ?: emptyList<Any>())
                         .mapNotNull { it as? String }
-                    val lastMessageType = doc.getString("lastMessageType") ?: "text"
-                    val lastMessagePreview = doc.getString("lastMessagePreview") ?: ""
-                    val localThreadId = stableLongFromId(doc.id)
-                    threadDocIdByLocalId[localThreadId] = doc.id
+                    val lastMessageType = threadDocument.getString("lastMessageType") ?: "text"
+                    val lastMessagePreview = threadDocument.getString("lastMessagePreview") ?: ""
+                    val localThreadId = stableLongFromId(threadDocument.id)
+                    threadDocIdByLocalId[localThreadId] = threadDocument.id
 
                     val otherParticipants = participantIds
                         .filter { !selfIds.contains(it) }
@@ -180,8 +182,8 @@ class ChatViewModel(
                                     .get()
                             ).documents
                         }.getOrDefault(emptyList())
-                    }.distinctBy { it.id }.firstOrNull { doc ->
-                        val participants = (doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                    }.distinctBy { it.id }.firstOrNull { threadDocument ->
+                        val participants = (threadDocument.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
                         participants.size == 2 &&
                             participants.any { user1Ids.contains(it) } &&
                             participants.any { user2Ids.contains(it) }
@@ -366,7 +368,7 @@ class ChatViewModel(
         viewModelScope.launch {
             val requests = withContext(Dispatchers.IO) {
                 val selfIds = resolveUserIdentityCandidates(currentUserId)
-                val docs = selfIds.flatMap { selfId ->
+                val pendingRequestDocuments = selfIds.flatMap { selfId ->
                     runCatching {
                         Tasks.await(
                             firestore.collection("friend_requests")
@@ -377,11 +379,11 @@ class ChatViewModel(
                     }.getOrDefault(emptyList())
                 }.distinctBy { it.id }
 
-                docs.mapNotNull { doc ->
-                    val fromUserId = doc.getString("fromUserId") ?: return@mapNotNull null
+                pendingRequestDocuments.mapNotNull { pendingRequestDocument ->
+                    val fromUserId = pendingRequestDocument.getString("fromUserId") ?: return@mapNotNull null
                     val fromUser = fetchAndCacheUserById(fromUserId)
                     PendingFriendRequestUi(
-                        requestDocId = doc.id,
+                        requestDocId = pendingRequestDocument.id,
                         fromUserId = fromUserId,
                         fromUserDisplayName = fromUser?.displayName ?: fromUser?.email?.substringBefore("@") ?: "Unknown",
                         fromUserEmail = fromUser?.email ?: ""
@@ -618,7 +620,7 @@ class ChatViewModel(
             val startedAt = System.currentTimeMillis()
             val list = withContext(Dispatchers.IO) {
                 val threadDocId = threadDocIdByLocalId[threadId] ?: return@withContext emptyList()
-                val docs = Tasks.await(
+                val messageQuerySnapshot = Tasks.await(
                     firestore.collection("chat_threads")
                         .document(threadDocId)
                         .collection("messages")
@@ -626,19 +628,19 @@ class ChatViewModel(
                         .limitToLast(CHAT_MESSAGES_PAGE_SIZE)
                         .get()
                 )
-                docs.documents.map { doc ->
+                messageQuerySnapshot.documents.map { messageDocument ->
                     ChatMessage(
-                        id = stableLongFromId(doc.id),
+                        id = stableLongFromId(messageDocument.id),
                         threadId = threadId,
-                        senderId = doc.getString("senderId").orEmpty(),
-                        recipientId = doc.getString("recipientId").orEmpty(),
-                        text = doc.getString("text").orEmpty(),
-                        type = doc.getString("type") ?: "text",
-                        mediaUrl = doc.getString("mediaUrl"),
-                        thumbnailUrl = doc.getString("thumbnailUrl"),
-                        durationMs = doc.getLong("durationMs"),
-                        createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
-                        readAt = doc.getLong("readAt")
+                        senderId = messageDocument.getString("senderId").orEmpty(),
+                        recipientId = messageDocument.getString("recipientId").orEmpty(),
+                        text = messageDocument.getString("text").orEmpty(),
+                        type = messageDocument.getString("type") ?: "text",
+                        mediaUrl = messageDocument.getString("mediaUrl"),
+                        thumbnailUrl = messageDocument.getString("thumbnailUrl"),
+                        durationMs = messageDocument.getLong("durationMs"),
+                        createdAt = messageDocument.getLong("createdAt") ?: System.currentTimeMillis(),
+                        readAt = messageDocument.getLong("readAt")
                     )
                 }
             }
@@ -651,15 +653,15 @@ class ChatViewModel(
         viewModelScope.launch {
             val list = withContext(Dispatchers.IO) {
                 val threadDocId = threadDocIdByLocalId[threadId] ?: return@withContext emptyList()
-                val snapshot = Tasks.await(firestore.collection("chat_threads").document(threadDocId).get())
-                val participantIds = (snapshot.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-                participantIds.mapIndexed { index, uid ->
-                    fetchAndCacheUserById(uid)
+                val threadSnapshot = Tasks.await(firestore.collection("chat_threads").document(threadDocId).get())
+                val participantIds = (threadSnapshot.get("participantIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                participantIds.mapIndexed { participantIndex, participantUserId ->
+                    fetchAndCacheUserById(participantUserId)
                     ChatParticipant(
-                        id = index.toLong(),
+                        id = participantIndex.toLong(),
                         threadId = threadId,
-                        userId = uid,
-                        joinedAt = snapshot.getLong("createdAt") ?: System.currentTimeMillis()
+                        userId = participantUserId,
+                        joinedAt = threadSnapshot.getLong("createdAt") ?: System.currentTimeMillis()
                     )
                 }
             }
@@ -822,7 +824,7 @@ class ChatViewModel(
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 val threadDocId = threadDocIdByLocalId[message.threadId] ?: return@withContext
-                val docs = Tasks.await(
+                val matchingMessageQuerySnapshot = Tasks.await(
                     firestore.collection("chat_threads")
                         .document(threadDocId)
                         .collection("messages")
@@ -831,8 +833,8 @@ class ChatViewModel(
                         .whereEqualTo("createdAt", message.createdAt)
                         .get()
                 )
-                docs.documents.forEach { doc ->
-                    Tasks.await(doc.reference.delete())
+                matchingMessageQuerySnapshot.documents.forEach { matchingMessageDocument ->
+                    Tasks.await(matchingMessageDocument.reference.delete())
                 }
             }
             _messages.value = _messages.value.filter { it.id != message.id }
@@ -944,16 +946,16 @@ class ChatViewModel(
 
     private suspend fun resolveThreadDocId(threadId: Long): String? {
         threadDocIdByLocalId[threadId]?.let { return it }
-        val doc = runCatching {
+        val matchingThreadDocument = runCatching {
             Tasks.await(firestore.collection("chat_threads").get(Source.SERVER))
                 .documents
                 .firstOrNull { stableLongFromId(it.id) == threadId }
         }.getOrNull()
-        val docId = doc?.id
-        if (docId != null) {
-            threadDocIdByLocalId[threadId] = docId
+        val threadDocumentId = matchingThreadDocument?.id
+        if (threadDocumentId != null) {
+            threadDocIdByLocalId[threadId] = threadDocumentId
         }
-        return docId
+        return threadDocumentId
     }
 
     private suspend fun fetchAndCacheUserById(userId: String): User? {
@@ -997,24 +999,24 @@ class ChatViewModel(
         if (!forceRefresh && userDirectoryCache.isNotEmpty() && now - userDirectoryCacheAtMs < USER_DIRECTORY_CACHE_TTL_MS) {
             return userDirectoryCache
         }
-        val docs = runCatching {
+        val userDirectoryDocuments = runCatching {
             Tasks.await(firestore.collection("users").get(Source.SERVER)).documents
         }.getOrDefault(emptyList())
-        val mapped = docs.mapNotNull { doc ->
-            val firebaseUid = doc.id
-            val userIdString = doc.getString("localUserId") ?: firebaseUid
-            val email = doc.getString("email") ?: return@mapNotNull null
+        val mapped = userDirectoryDocuments.mapNotNull { userDirectoryDocument ->
+            val firebaseUid = userDirectoryDocument.id
+            val userIdString = userDirectoryDocument.getString("localUserId") ?: firebaseUid
+            val email = userDirectoryDocument.getString("email") ?: return@mapNotNull null
             val user = User(
                 id = userIdString,
                 email = email,
                 passwordHash = "firebase_auth",
-                displayName = doc.getString("displayName"),
-                bio = doc.getString("bio"),
-                avatarUrl = doc.getString("avatarUrl"),
-                isPrivate = doc.getBoolean("isPrivate") ?: true,
+                displayName = userDirectoryDocument.getString("displayName"),
+                bio = userDirectoryDocument.getString("bio"),
+                avatarUrl = userDirectoryDocument.getString("avatarUrl"),
+                isPrivate = userDirectoryDocument.getBoolean("isPrivate") ?: true,
                 userType = "standard",
-                createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
-                updatedAt = doc.getLong("updatedAt")
+                createdAt = userDirectoryDocument.getLong("createdAt") ?: System.currentTimeMillis(),
+                updatedAt = userDirectoryDocument.getLong("updatedAt")
             )
             userMemoryCache[user.id] = user
             userMemoryCache[firebaseUid] = user
@@ -1059,7 +1061,7 @@ class ChatViewModel(
             val batch = firestore.batch()
             unreadMessages.documents
                 .filter { it.getString("senderId") != currentUserId }
-                .forEach { doc -> batch.update(doc.reference, "readAt", now) }
+                .forEach { unreadMessageDocument -> batch.update(unreadMessageDocument.reference, "readAt", now) }
             if (!unreadMessages.isEmpty) {
                 Tasks.await(batch.commit())
             }

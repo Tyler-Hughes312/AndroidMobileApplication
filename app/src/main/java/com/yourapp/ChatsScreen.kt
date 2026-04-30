@@ -88,8 +88,8 @@ fun NightLifeChatScreen(
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
+    val androidApplication = LocalContext.current.applicationContext as Application
+    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(androidApplication))
     val threads by viewModel.threads.collectAsState(initial = emptyList())
     val lastCreatedThreadId by viewModel.lastCreatedThreadId.collectAsState(initial = null)
 
@@ -109,16 +109,17 @@ fun NightLifeChatScreen(
     }
 
     val filteredThreads = remember(threads, chatSearchQuery) {
-        val q = chatSearchQuery.trim().lowercase()
-        if (q.isEmpty()) threads
+        val normalizedChatSearchQuery = chatSearchQuery.trim().lowercase()
+        if (normalizedChatSearchQuery.isEmpty()) threads
         else threads.filter { item ->
             when {
                 item.otherParticipants.size == 1 -> {
                     val name = item.otherParticipants[0].displayName ?: item.otherParticipants[0].email
-                    name.lowercase().contains(q)
+                    name.lowercase().contains(normalizedChatSearchQuery)
                 }
-                else -> "group".contains(q) || item.otherParticipants.any { u ->
-                    (u.displayName ?: u.email).lowercase().contains(q)
+                else -> "group".contains(normalizedChatSearchQuery) || item.otherParticipants.any { otherParticipant ->
+                    (otherParticipant.displayName ?: otherParticipant.email).lowercase()
+                        .contains(normalizedChatSearchQuery)
                 }
             }
         }
@@ -259,14 +260,14 @@ private fun NewChatSheet(
     val selectedFriends = remember { mutableStateListOf<User>() }
 
     LaunchedEffect(currentUserId) {
-        currentUserId?.let { uid ->
-            viewModel.loadFriendIds(uid)
-            viewModel.searchUsersForChat(uid, "")
+        currentUserId?.let { signedInUserId ->
+            viewModel.loadFriendIds(signedInUserId)
+            viewModel.searchUsersForChat(signedInUserId, "")
         }
     }
     LaunchedEffect(friendSearchQuery, currentUserId) {
-        currentUserId?.let { uid ->
-            viewModel.searchUsersForChat(uid, friendSearchQuery)
+        currentUserId?.let { signedInUserId ->
+            viewModel.searchUsersForChat(signedInUserId, friendSearchQuery)
         }
     }
 
@@ -315,8 +316,8 @@ private fun NewChatSheet(
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(searchedUsers.size) { i ->
-                    val user = searchedUsers[i]
+                items(searchedUsers.size) { searchedUserIndex ->
+                    val user = searchedUsers[searchedUserIndex]
                     val name = user.displayName ?: user.email.substringBefore("@")
                     val isSelected = user in selectedFriends
                     val isFriend = friendIds.contains(user.id)
@@ -337,12 +338,12 @@ private fun NewChatSheet(
                             color = Color(0xFF1E293B)
                         )
                         if (!isFriend) {
-                            currentUserId?.let { uid ->
+                            currentUserId?.let { signedInUserId ->
                                 Text(
                                     text = "Add",
                                     modifier = Modifier
                                         .padding(end = 8.dp)
-                                        .clickable { viewModel.addFriend(uid, user.id) },
+                                        .clickable { viewModel.addFriend(signedInUserId, user.id) },
                                     color = Color(0xFF7C3AED),
                                     fontSize = 12.sp
                                 )
@@ -366,16 +367,16 @@ private fun NewChatSheet(
                 )
                 count == 1 -> Button(
                     onClick = {
-                        currentUserId?.let { uid ->
-                            viewModel.createThread(uid, selectedFriends.first().id)
+                        currentUserId?.let { signedInUserId ->
+                            viewModel.createThread(signedInUserId, selectedFriends.first().id)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Start 1:1 chat") }
                 else -> Button(
                     onClick = {
-                        currentUserId?.let { uid ->
-                            viewModel.createGroupThread(uid, selectedFriends.map { it.id })
+                        currentUserId?.let { signedInUserId ->
+                            viewModel.createGroupThread(signedInUserId, selectedFriends.map { it.id })
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -399,8 +400,8 @@ private fun ChatThreadRow(
     val displayName = when {
         item.otherParticipants.isEmpty() -> "Unknown"
         item.otherParticipants.size == 1 -> {
-            val u = item.otherParticipants[0]
-            u.displayName ?: u.email.substringBefore("@")
+            val otherParticipant = item.otherParticipants[0]
+            otherParticipant.displayName ?: otherParticipant.email.substringBefore("@")
         }
         else -> "Group (${item.otherParticipants.size})"
     }

@@ -235,13 +235,15 @@ class ProfileViewModel(
                     }
 
                     runCatching {
-                        val docs = Tasks.await(
+                        val matchingFriendshipDocuments = Tasks.await(
                             firestore.collection("friendships")
                                 .whereEqualTo("userId", viewerRuleUserId)
                                 .whereEqualTo("friendId", targetRuleUserId)
                                 .get(Source.SERVER)
                         ).documents
-                        docs.forEach { doc -> Tasks.await(doc.reference.delete()) }
+                        matchingFriendshipDocuments.forEach { friendshipDocument ->
+                            Tasks.await(friendshipDocument.reference.delete())
+                        }
                     }
 
                     val requestId = "${viewerRuleUserId}_${targetRuleUserId}"
@@ -253,14 +255,16 @@ class ProfileViewModel(
                         )
                     }
                     runCatching {
-                        val docs = Tasks.await(
+                        val matchingRequestDocuments = Tasks.await(
                             firestore.collection("friend_requests")
                                 .whereEqualTo("fromUserId", viewerRuleUserId)
                                 .whereEqualTo("toUserId", targetRuleUserId)
                                 .whereEqualTo("accepted", false)
                                 .get(Source.SERVER)
                         ).documents
-                        docs.forEach { doc -> Tasks.await(doc.reference.delete()) }
+                        matchingRequestDocuments.forEach { requestDocument ->
+                            Tasks.await(requestDocument.reference.delete())
+                        }
                     }
                 }
             }
@@ -389,7 +393,7 @@ class ProfileViewModel(
     }
 
     private suspend fun loadFollowerUsers(profileIdentities: Set<String>): List<User> {
-        val docs = profileIdentities.flatMap { profileIdentity ->
+        val followerFriendshipDocuments = profileIdentities.flatMap { profileIdentity ->
             runCatching {
                 Tasks.await(
                     firestore.collection("friendships")
@@ -408,12 +412,12 @@ class ProfileViewModel(
                 ).documents.mapNotNull { it.getString("fromUserId") }
             }.getOrDefault(emptyList())
         }
-        val followerIds = (docs.mapNotNull { it.getString("userId") } + acceptedRequestFollowerIds).distinct()
+        val followerIds = (followerFriendshipDocuments.mapNotNull { it.getString("userId") } + acceptedRequestFollowerIds).distinct()
         return resolveUsersByAnyIds(followerIds)
     }
 
     private suspend fun loadFollowingUsers(profileIdentities: Set<String>): List<User> {
-        val docs = profileIdentities.flatMap { profileIdentity ->
+        val followingFriendshipDocuments = profileIdentities.flatMap { profileIdentity ->
             runCatching {
                 Tasks.await(
                     firestore.collection("friendships")
@@ -432,7 +436,7 @@ class ProfileViewModel(
                 ).documents.mapNotNull { it.getString("toUserId") }
             }.getOrDefault(emptyList())
         }
-        val followingIds = (docs.mapNotNull { it.getString("friendId") } + acceptedRequestFollowingIds).distinct()
+        val followingIds = (followingFriendshipDocuments.mapNotNull { it.getString("friendId") } + acceptedRequestFollowingIds).distinct()
         return resolveUsersByAnyIds(followingIds)
     }
 
@@ -457,11 +461,11 @@ class ProfileViewModel(
                 return cached.user
             }
         }
-        val byDoc = runCatching {
+        val directUserDocument = runCatching {
             Tasks.await(firestore.collection("users").document(userId).get(Source.SERVER))
         }.getOrNull()
-        val doc = if (byDoc?.exists() == true) {
-            byDoc
+        val resolvedUserDocument = if (directUserDocument?.exists() == true) {
+            directUserDocument
         } else {
             runCatching {
                 Tasks.await(
@@ -473,21 +477,21 @@ class ProfileViewModel(
             }.getOrNull()
         } ?: return userRepository.getUserById(userId)
 
-        val localId = doc.getString("localUserId") ?: userId
-        val email = doc.getString("email") ?: return userRepository.getUserById(localId)
+        val localId = resolvedUserDocument.getString("localUserId") ?: userId
+        val email = resolvedUserDocument.getString("email") ?: return userRepository.getUserById(localId)
         val mapped = User(
             id = localId,
             email = email,
             passwordHash = "firebase_auth",
-            displayName = doc.getString("displayName"),
-            bio = doc.getString("bio"),
-            avatarUrl = doc.getString("avatarUrl"),
-            isPrivate = doc.getBoolean("isPrivate") ?: true,
-            userType = doc.getString("userType") ?: "standard",
-            createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
-            updatedAt = doc.getLong("updatedAt")
+            displayName = resolvedUserDocument.getString("displayName"),
+            bio = resolvedUserDocument.getString("bio"),
+            avatarUrl = resolvedUserDocument.getString("avatarUrl"),
+            isPrivate = resolvedUserDocument.getBoolean("isPrivate") ?: true,
+            userType = resolvedUserDocument.getString("userType") ?: "standard",
+            createdAt = resolvedUserDocument.getLong("createdAt") ?: System.currentTimeMillis(),
+            updatedAt = resolvedUserDocument.getLong("updatedAt")
         )
-        cacheResolvedUser(mapped, setOf(userId, localId, doc.id))
+        cacheResolvedUser(mapped, setOf(userId, localId, resolvedUserDocument.id))
         return mapped
     }
 
@@ -514,9 +518,9 @@ class ProfileViewModel(
                 ).documents
             }.getOrDefault(emptyList())
 
-            docsByLocal.forEach { doc ->
-                val user = mapFirestoreUserDoc(doc) ?: return@forEach
-                val aliases = setOfNotNull(doc.id, doc.getString("localUserId"))
+            docsByLocal.forEach { userDocument ->
+                val user = mapFirestoreUserDoc(userDocument) ?: return@forEach
+                val aliases = setOfNotNull(userDocument.id, userDocument.getString("localUserId"))
                 cacheResolvedUser(user, aliases)
                 aliases.forEach { alias ->
                     if (chunk.contains(alias) && !resolvedByRawId.containsKey(alias)) {
@@ -535,20 +539,20 @@ class ProfileViewModel(
         return rawIds.mapNotNull { resolvedByRawId[it] }.distinctBy { it.id }
     }
 
-    private fun mapFirestoreUserDoc(doc: com.google.firebase.firestore.DocumentSnapshot): User? {
-        val localId = doc.getString("localUserId") ?: doc.id
-        val email = doc.getString("email") ?: return null
+    private fun mapFirestoreUserDoc(userDocument: com.google.firebase.firestore.DocumentSnapshot): User? {
+        val localId = userDocument.getString("localUserId") ?: userDocument.id
+        val email = userDocument.getString("email") ?: return null
         return User(
             id = localId,
             email = email,
             passwordHash = "firebase_auth",
-            displayName = doc.getString("displayName"),
-            bio = doc.getString("bio"),
-            avatarUrl = doc.getString("avatarUrl"),
-            isPrivate = doc.getBoolean("isPrivate") ?: true,
-            userType = doc.getString("userType") ?: "standard",
-            createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
-            updatedAt = doc.getLong("updatedAt")
+            displayName = userDocument.getString("displayName"),
+            bio = userDocument.getString("bio"),
+            avatarUrl = userDocument.getString("avatarUrl"),
+            isPrivate = userDocument.getBoolean("isPrivate") ?: true,
+            userType = userDocument.getString("userType") ?: "standard",
+            createdAt = userDocument.getLong("createdAt") ?: System.currentTimeMillis(),
+            updatedAt = userDocument.getLong("updatedAt")
         )
     }
 

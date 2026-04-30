@@ -336,8 +336,8 @@ fun NightLifeMapScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {
-                                val q = searchQuery.trim()
-                                if (q.isEmpty()) return@KeyboardActions
+                                val normalizedMapSearchQuery = searchQuery.trim()
+                                if (normalizedMapSearchQuery.isEmpty()) return@KeyboardActions
                                 coroutineScope.launch {
                                     if (filteredVenues.size == 1) {
                                         val matchedVenue = filteredVenues.first()
@@ -352,7 +352,7 @@ fun NightLifeMapScreen(
                                         keyboardController?.hide()
                                         return@launch
                                     }
-                                    resolveMapSearch(q).fold(
+                                    resolveMapSearch(normalizedMapSearchQuery).fold(
                                         onSuccess = { (latLng, zoom) ->
                                             cameraPositionState.animate(
                                                 update = CameraUpdateFactory.newLatLngZoom(latLng, zoom),
@@ -465,12 +465,12 @@ private fun getBestLastKnownLocation(context: Context): Location? {
 }
 
 private fun fallbackViewportFromZoom(target: LatLng, zoom: Float): MapViewport {
-    val z = zoom.toDouble().coerceIn(4.0, 21.0)
+    val boundedZoom = zoom.toDouble().coerceIn(4.0, 21.0)
     // Approximate a phone viewport half-size in pixels when map projection is temporarily unavailable.
     val halfViewportPx = 450.0
     val latRad = Math.toRadians(target.latitude)
     val cosLat = cos(latRad).coerceAtLeast(0.2)
-    val metersPerPixel = 156543.03392 * cosLat / 2.0.pow(z)
+    val metersPerPixel = 156543.03392 * cosLat / 2.0.pow(boundedZoom)
     val halfHeightMeters = metersPerPixel * halfViewportPx
     val halfWidthMeters = metersPerPixel * halfViewportPx
 
