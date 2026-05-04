@@ -1,6 +1,7 @@
 package com.yourapp
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,6 +77,9 @@ import com.yourapp.payment.SquarePaymentService
 import com.yourapp.ui.theme.NightLifeStyle
 import com.yourapp.viewmodel.TicketViewModel
 import com.yourapp.viewmodel.TicketViewModelFactory
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -95,7 +100,9 @@ fun NightLifeStoreScreen(
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
-    val androidApplication = LocalContext.current.applicationContext as Application
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val androidApplication = context.applicationContext as Application
     val viewModel: TicketViewModel = viewModel(factory = TicketViewModelFactory(androidApplication))
     val activeListings by viewModel.activeListings.collectAsState(initial = emptyList())
     val myListings by viewModel.myListings.collectAsState(initial = emptyList())
@@ -119,6 +126,18 @@ fun NightLifeStoreScreen(
 
     LaunchedEffect(currentUserId, ticketListings) {
         viewModel.refreshAll(currentUserId)
+    }
+
+    DisposableEffect(lifecycleOwner, currentUserId) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshAll(currentUserId)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     Scaffold(
@@ -447,12 +466,7 @@ fun NightLifeStoreScreen(
                                             amountDollars = listing.price
                                         )
                                     }
-                                    viewModel.markPaidHeld(
-                                        listing.id,
-                                        currentUserId,
-                                        payment.paymentId,
-                                        chargeId = null
-                                    )
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(payment.checkoutUrl)))
                                     snackbarHostState.showSnackbar(squarePaymentHeldMessageFormat.format(payment.status))
                                 }.onFailure {
                                     snackbarHostState.showSnackbar(paymentFailedMessageFormat.format(it.message ?: unknownErrorMessage))
