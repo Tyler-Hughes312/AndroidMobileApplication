@@ -187,18 +187,25 @@ object AuthMessages {
     const val GOOGLE_ACCOUNT_EMAIL_MISSING = "Google account did not provide an email."
     const val GOOGLE_SIGN_IN_FAILED = "Google sign-in failed."
     const val ACCOUNT_CREATED_NO_FIREBASE_USER = "Account created but no Firebase user found."
-    const val NO_ACCOUNT_FOUND = "No account found for that email."
+    const val INVALID_EMAIL_ADDRESS = "Enter a valid email address, like name@example.com."
+    const val EMAIL_AND_PASSWORD_REQUIRED = "Email and password are required."
+    const val NO_ACCOUNT_FOUND = "No account is registered with that email. Create an account first."
     const val ACCOUNT_DISABLED = "This account is disabled."
-    const val INCORRECT_EMAIL_OR_PASSWORD = "Incorrect email or password."
-    const val EMAIL_ALREADY_IN_USE = "Email already in use."
-    const val WEAK_PASSWORD = "Password is too weak."
+    const val INCORRECT_EMAIL_OR_PASSWORD = "The password is incorrect for this email."
+    const val EMAIL_ALREADY_IN_USE = "An account already exists with this email. Sign in instead."
+    const val WEAK_PASSWORD = "Password must be at least 8 characters and include at least 1 number and 1 special character."
+    const val PASSWORDS_DO_NOT_MATCH = "Passwords do not match."
     const val SIGN_IN_ACCOUNT_FAILED = "Could not sign in to this account."
+    const val CREATE_ACCOUNT_FAILED = "Could not create this account. Check the email and password and try again."
     const val NETWORK_ERROR = "Network error. Check internet and try again."
 }
 
 object FirebaseAuthErrorCodes {
     const val USER_NOT_FOUND = "ERROR_USER_NOT_FOUND"
     const val USER_DISABLED = "ERROR_USER_DISABLED"
+    const val WRONG_PASSWORD = "ERROR_WRONG_PASSWORD"
+    const val INVALID_EMAIL = "ERROR_INVALID_EMAIL"
+    const val INVALID_CREDENTIAL = "ERROR_INVALID_CREDENTIAL"
 }
 
 object AuthAvatarStorageConfig {
