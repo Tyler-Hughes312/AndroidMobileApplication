@@ -68,6 +68,7 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
@@ -89,16 +90,37 @@ fun NightLifeHomeScreen(
     onNavigateToStore: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onMiniMapViewportChanged: (com.yourapp.viewmodel.MapViewport) -> Unit = {},
     onOpenBarDetails: (String) -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     val visibleTopSpotIds = remember { mutableStateListOf<Int>() }
     val topBars = topSpotsForDisplay(mockBars)
     
-    // Broadway Nashville coordinates
-    val defaultLocation = LatLng(DefaultMapLocation.LATITUDE, DefaultMapLocation.LONGITUDE)
+    // Fallback coordinates used only when device location is unavailable.
+    val fallbackLocation = LatLng(DefaultMapLocation.LATITUDE, DefaultMapLocation.LONGITUDE)
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(defaultLocation, DefaultMapLocation.HOME_MAP_ZOOM)
+        position = CameraPosition.fromLatLngZoom(fallbackLocation, DefaultMapLocation.HOME_MAP_ZOOM)
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val userLocationMarkerState = remember { MarkerState(position = fallbackLocation) }
+    var locationPermissionGranted by remember { mutableStateOf(isLocationPermissionGranted(context)) }
+    var hasResolvedHomeLocation by remember { mutableStateOf(false) }
+    var hasHomeLocation by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (isLocationPermissionGranted(context)) {
+            locationPermissionGranted = true
+            val currentLocation = getBestAvailableCurrentLocation(context)
+            if (currentLocation != null) {
+                val latLng = LatLng(currentLocation.latitude, currentLocation.longitude)
+                userLocationMarkerState.position = latLng
+                hasHomeLocation = true
+                cameraPositionState.position = CameraPosition.fromLatLngZoom(latLng, DefaultMapLocation.HOME_MAP_ZOOM)
+                onMiniMapViewportChanged(fallbackViewportFromZoom(latLng, DefaultMapLocation.HOME_MAP_ZOOM))
+            }
+        }
+        hasResolvedHomeLocation = true
     }
 
     Scaffold(
@@ -229,6 +251,7 @@ fun NightLifeHomeScreen(
                     GoogleMap(
                         modifier = Modifier.fillMaxSize(),
                         cameraPositionState = cameraPositionState,
+                        properties = MapProperties(isMyLocationEnabled = locationPermissionGranted),
                         uiSettings = MapUiSettings(
                             zoomControlsEnabled = false,
                             scrollGesturesEnabled = false,
@@ -237,12 +260,13 @@ fun NightLifeHomeScreen(
                             rotationGesturesEnabled = false
                         )
                     ) {
-                        // Nashville pin on the mini-map
-                        Marker(
-                            state = MarkerState(position = defaultLocation),
-                            title = stringResource(R.string.home_default_location_marker_title),
-                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
-                        )
+                        if (locationPermissionGranted && hasResolvedHomeLocation && hasHomeLocation) {
+                            Marker(
+                                state = userLocationMarkerState,
+                                title = stringResource(R.string.home_current_location_marker_title),
+                                icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+                            )
+                        }
                     }
                     
                     // Transparent overlay to capture click events reliably
@@ -263,7 +287,16 @@ fun NightLifeHomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Place, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.home_default_location_label), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1E293B))
+                            Text(
+                                stringResource(
+                                    if (locationPermissionGranted && hasResolvedHomeLocation) {
+                                        if (hasHomeLocation) R.string.home_current_location_label else R.string.home_location_unavailable_label
+                                    } else R.string.home_location_unavailable_label
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = Color(0xFF1E293B)
+                            )
                         }
                     }
                 }

@@ -28,7 +28,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,6 +92,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             AndroidNightlifeAppTheme(dynamicColor = false) {
                 var signedInUserId by remember { mutableStateOf<String?>(null) }
+                var hasCheckedSavedSession by remember { mutableStateOf(false) }
                 var currentPage by remember { mutableStateOf(0) }
                 var selectedChatThreadId by remember { mutableStateOf<Long?>(null) }
                 var showFriendsFeed by remember { mutableStateOf(false) }
@@ -103,6 +107,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(firebaseAuth) {
                     // Restore persisted Firebase session so users don't need to sign in again each launch.
                     signedInUserId = restoreSessionUserId(firebaseAuth.currentUser)
+                    hasCheckedSavedSession = true
                 }
 
                 DisposableEffect(firebaseAuth) {
@@ -110,6 +115,7 @@ class MainActivity : ComponentActivity() {
                         val user = auth.currentUser
                         if (user == null) {
                             signedInUserId = null
+                            hasCheckedSavedSession = true
                             currentPage = 0
                             selectedChatThreadId = null
                             showFriendsFeed = false
@@ -121,8 +127,10 @@ class MainActivity : ComponentActivity() {
                                 val restoredUserId = restoreSessionUserId(user)
                                 if (restoredUserId != null) {
                                     signedInUserId = restoredUserId
+                                    hasCheckedSavedSession = true
                                 } else {
                                     auth.signOut()
+                                    hasCheckedSavedSession = true
                                 }
                             }
                         }
@@ -131,7 +139,13 @@ class MainActivity : ComponentActivity() {
                     onDispose { firebaseAuth.removeAuthStateListener(listener) }
                 }
 
-                if (signedInUserId == null) {
+                if (!hasCheckedSavedSession) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White)
+                    )
+                } else if (signedInUserId == null) {
                     NightLifeAuthScreen(
                         onSignedIn = { userId ->
                             signedInUserId = userId
@@ -153,7 +167,8 @@ class MainActivity : ComponentActivity() {
                     val totalGoingByVenueId = appData.totalGoingByVenueId
                     val selectedBarVenue = (if (mapVenues.isNotEmpty()) mapVenues else appData.venues)
                         .firstOrNull { it.id == selectedBarVenueId }
-                    val barsFromDb = appData.venues
+                    val venueSourceForHome = if (mapVenues.isNotEmpty()) mapVenues else appData.venues
+                    val barsFromDb = venueSourceForHome
                         .sortedByDescending { totalGoingByVenueId[it.id] ?: 0 }
                         .mapIndexed { venueIndex, venue ->
                         val checkinSummary = formatFriendCheckinSummary(
@@ -245,6 +260,7 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToMap = { currentPage = 2; showFriendsFeed = false; selectedProfileSubScreen = ProfileSubScreen.None },
                                 onNavigateToStore = { currentPage = 3; showFriendsFeed = false; selectedProfileSubScreen = ProfileSubScreen.None },
                                 onOpenSettings = { showSettings = true },
+                                onMiniMapViewportChanged = mapViewModel::onViewportIdle,
                                 onOpenBarDetails = { venueId ->
                                     selectedBarVenueId = venueId
                                 },
@@ -736,6 +752,7 @@ class MainActivity : ComponentActivity() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(Color.White)
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center
         ) {

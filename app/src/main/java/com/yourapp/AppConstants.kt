@@ -1,10 +1,15 @@
 package com.yourapp
 
 object DefaultMapLocation {
-    const val LATITUDE = 36.1612
-    const val LONGITUDE = -86.7775
+    // Neutral map camera only. This is never displayed as a found user location.
+    const val LATITUDE = 0.0
+    const val LONGITUDE = 0.0
     const val HOME_MAP_ZOOM = 14f
     const val FULL_MAP_ZOOM = 17f
+    const val CURRENT_LOCATION_TIMEOUT_MS = 3_000L
+    const val LOCATION_UPDATE_INTERVAL_MS = 5_000L
+    const val FASTEST_LOCATION_UPDATE_INTERVAL_MS = 2_000L
+    const val MIN_LOCATION_UPDATE_DISTANCE_METERS = 10f
 }
 
 object VenueCrowdStatuses {
