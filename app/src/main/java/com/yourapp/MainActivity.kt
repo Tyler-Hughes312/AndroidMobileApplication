@@ -15,6 +15,7 @@ package com.yourapp
 
 import android.os.Bundle
 import android.net.Uri
+import android.util.Patterns
 import androidx.activity.result.ActivityResult
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,13 +39,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.android.gms.tasks.Tasks
@@ -53,6 +63,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
@@ -718,6 +729,11 @@ class MainActivity : ComponentActivity() {
         var isRegisterMode by remember { mutableStateOf(false) }
         var email by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
+        var confirmPassword by remember { mutableStateOf("") }
+        var isPasswordVisible by remember { mutableStateOf(false) }
+        var isConfirmPasswordVisible by remember { mutableStateOf(false) }
+        var hasPasswordFieldBeenFocused by remember { mutableStateOf(false) }
+        var isPrivateAccount by remember { mutableStateOf(false) }
         var displayName by remember { mutableStateOf("") }
         var bio by remember { mutableStateOf("") }
         var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
@@ -773,9 +789,62 @@ class MainActivity : ComponentActivity() {
                 value = password,
                 onValueChange = { password = it },
                 label = { Text("Password") },
-                modifier = Modifier.fillMaxWidth()
+                visualTransformation = if (isPasswordVisible) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation(mask = '*')
+                },
+                trailingIcon = {
+                    IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
+                        Icon(
+                            imageVector = if (isPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (isPasswordVisible) "Hide password" else "Show password"
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focusState ->
+                        if (focusState.isFocused) hasPasswordFieldBeenFocused = true
+                    }
             )
+            if (isRegisterMode && (hasPasswordFieldBeenFocused || password.isNotBlank())) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = AuthMessages.WEAK_PASSWORD,
+                    color = if (isValidRegistrationPassword(password)) Color(0xFF0F766E) else Color(0xFFB91C1C),
+                    fontSize = 12.sp
+                )
+            }
             if (isRegisterMode) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it },
+                    label = { Text("Confirm password") },
+                    visualTransformation = if (isConfirmPasswordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation(mask = '*')
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { isConfirmPasswordVisible = !isConfirmPasswordVisible }) {
+                            Icon(
+                                imageVector = if (isConfirmPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (isConfirmPasswordVisible) "Hide password" else "Show password"
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (confirmPassword.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (confirmPassword == password) "Passwords match." else AuthMessages.PASSWORDS_DO_NOT_MATCH,
+                        color = if (confirmPassword == password) Color(0xFF0F766E) else Color(0xFFB91C1C),
+                        fontSize = 12.sp
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = displayName,
@@ -789,6 +858,16 @@ class MainActivity : ComponentActivity() {
                     onValueChange = { bio = it },
                     label = { Text("Bio (optional)") },
                     modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = if (isPrivateAccount) "Private account (followers only)" else "Public account",
+                    color = Color(0xFF334155),
+                    fontSize = 13.sp
+                )
+                Switch(
+                    checked = isPrivateAccount,
+                    onCheckedChange = { isPrivateAccount = it }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
@@ -810,7 +889,11 @@ class MainActivity : ComponentActivity() {
             }
             error?.let {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(text = it)
+                Text(
+                    text = it,
+                    color = Color(0xFFB91C1C),
+                    fontSize = 13.sp
+                )
             }
             Spacer(modifier = Modifier.height(16.dp))
             Button(
@@ -818,11 +901,19 @@ class MainActivity : ComponentActivity() {
                     val normalizedEmail = email.trim().lowercase()
                     val typedPassword = password
                     if (normalizedEmail.isBlank() || typedPassword.isBlank()) {
-                        error = "Email and password are required."
+                        error = AuthMessages.EMAIL_AND_PASSWORD_REQUIRED
                         return@Button
                     }
-                    if (typedPassword.length < 6) {
-                        error = "Password must be at least 6 characters."
+                    if (!isValidEmailAddress(normalizedEmail)) {
+                        error = AuthMessages.INVALID_EMAIL_ADDRESS
+                        return@Button
+                    }
+                    if (isRegisterMode && !isValidRegistrationPassword(typedPassword)) {
+                        error = AuthMessages.WEAK_PASSWORD
+                        return@Button
+                    }
+                    if (isRegisterMode && typedPassword != confirmPassword) {
+                        error = AuthMessages.PASSWORDS_DO_NOT_MATCH
                         return@Button
                     }
                     scope.launch {
@@ -861,7 +952,7 @@ class MainActivity : ComponentActivity() {
                                                         FirestoreFields.DISPLAY_NAME to normalizedDisplayName,
                                                         FirestoreFields.BIO to normalizedBio,
                                                         FirestoreFields.AVATAR_URL to avatarUrl,
-                                                        FirestoreFields.IS_PRIVATE to true,
+                                                        FirestoreFields.IS_PRIVATE to isPrivateAccount,
                                                         FirestoreFields.USER_TYPE to AuthDefaults.STANDARD_USER_TYPE,
                                                         FirestoreFields.CREATED_AT to now,
                                                         FirestoreFields.UPDATED_AT to now
@@ -877,8 +968,20 @@ class MainActivity : ComponentActivity() {
                                     AuthResult.Error(AuthMessages.EMAIL_ALREADY_IN_USE)
                                 } catch (weakPasswordError: FirebaseAuthWeakPasswordException) {
                                     AuthResult.Error(AuthMessages.WEAK_PASSWORD)
+                                } catch (invalidCredentialsError: FirebaseAuthInvalidCredentialsException) {
+                                    AuthResult.Error(
+                                        if (invalidCredentialsError.errorCode == FirebaseAuthErrorCodes.INVALID_EMAIL) {
+                                            AuthMessages.INVALID_EMAIL_ADDRESS
+                                        } else {
+                                            AuthMessages.CREATE_ACCOUNT_FAILED
+                                        }
+                                    )
+                                } catch (networkError: FirebaseNetworkException) {
+                                    AuthResult.Error(AuthMessages.NETWORK_ERROR)
+                                } catch (authError: FirebaseAuthException) {
+                                    AuthResult.Error(registrationAuthErrorMessage(authError))
                                 } catch (registrationError: Exception) {
-                                    AuthResult.Error(registrationError.message ?: "Could not create account.")
+                                    AuthResult.Error(AuthMessages.CREATE_ACCOUNT_FAILED)
                                 }
                             }
                             when (registerResult) {
@@ -928,11 +1031,20 @@ class MainActivity : ComponentActivity() {
                                     }
                                     AuthResult.Error(message)
                                 } catch (invalidCredentialsError: FirebaseAuthInvalidCredentialsException) {
-                                    AuthResult.Error(AuthMessages.INCORRECT_EMAIL_OR_PASSWORD)
+                                    val emailExists = runCatching { isEmailRegistered(firestore, normalizedEmail) }.getOrDefault(true)
+                                    AuthResult.Error(
+                                        if (emailExists) {
+                                            signInAuthErrorMessage(invalidCredentialsError)
+                                        } else {
+                                            AuthMessages.NO_ACCOUNT_FOUND
+                                        }
+                                    )
                                 } catch (networkError: FirebaseNetworkException) {
                                     AuthResult.Error(AuthMessages.NETWORK_ERROR)
+                                } catch (authError: FirebaseAuthException) {
+                                    AuthResult.Error(signInAuthErrorMessage(authError))
                                 } catch (signInError: Exception) {
-                                    AuthResult.Error(signInError.message ?: "Sign-in failed.")
+                                    AuthResult.Error(AuthMessages.SIGN_IN_ACCOUNT_FAILED)
                                 }
                             }
                             when (loginResult) {
@@ -959,6 +1071,10 @@ class MainActivity : ComponentActivity() {
                         bio = ""
                         selectedPhotoUri = null
                     }
+                    confirmPassword = ""
+                    isPasswordVisible = false
+                    isConfirmPasswordVisible = false
+                    hasPasswordFieldBeenFocused = false
                     error = null
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -995,6 +1111,47 @@ class MainActivity : ComponentActivity() {
         // FirebaseAuth.currentUser being non-null is enough to restore local session state.
         // Token fetch can race right after sign-in and briefly fail, which forced a second sign-in.
         return uuidFromFirebaseUserId(user.uid)
+    }
+
+    private fun isValidEmailAddress(email: String): Boolean {
+        return email.isNotBlank() && Patterns.EMAIL_ADDRESS.matcher(email).matches()
+    }
+
+    private fun isValidRegistrationPassword(password: String): Boolean {
+        return password.length >= 8 &&
+            password.any { it.isDigit() } &&
+            password.any { !it.isLetterOrDigit() }
+    }
+
+    private fun isEmailRegistered(
+        firestore: FirebaseFirestore,
+        normalizedEmail: String
+    ): Boolean {
+        return Tasks.await(
+            firestore.collection(FirestoreCollections.USERS)
+                .whereEqualTo(FirestoreFields.EMAIL, normalizedEmail)
+                .limit(1)
+                .get()
+        ).documents.isNotEmpty()
+    }
+
+    private fun signInAuthErrorMessage(authError: FirebaseAuthException): String {
+        return when (authError.errorCode) {
+            FirebaseAuthErrorCodes.INVALID_EMAIL -> AuthMessages.INVALID_EMAIL_ADDRESS
+            FirebaseAuthErrorCodes.USER_NOT_FOUND -> AuthMessages.NO_ACCOUNT_FOUND
+            FirebaseAuthErrorCodes.USER_DISABLED -> AuthMessages.ACCOUNT_DISABLED
+            FirebaseAuthErrorCodes.WRONG_PASSWORD,
+            FirebaseAuthErrorCodes.INVALID_CREDENTIAL -> AuthMessages.INCORRECT_EMAIL_OR_PASSWORD
+            else -> AuthMessages.SIGN_IN_ACCOUNT_FAILED
+        }
+    }
+
+    private fun registrationAuthErrorMessage(authError: FirebaseAuthException): String {
+        return when (authError.errorCode) {
+            FirebaseAuthErrorCodes.INVALID_EMAIL -> AuthMessages.INVALID_EMAIL_ADDRESS
+            FirebaseAuthErrorCodes.INVALID_CREDENTIAL -> AuthMessages.CREATE_ACCOUNT_FAILED
+            else -> AuthMessages.CREATE_ACCOUNT_FAILED
+        }
     }
 
     private fun buildGoogleSignInClient(context: android.content.Context): GoogleSignInClient {
