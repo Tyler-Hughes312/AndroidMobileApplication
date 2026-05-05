@@ -74,7 +74,7 @@ import com.yourapp.model.Ticket
 import com.yourapp.model.TicketListing
 import com.yourapp.model.TicketTypes
 import com.yourapp.model.VerificationStatuses
-import com.yourapp.payment.SquarePaymentService
+import com.yourapp.payment.StripePaymentService
 import com.yourapp.ui.theme.NightLifeStyle
 import com.yourapp.viewmodel.TicketViewModel
 import com.yourapp.viewmodel.TicketViewModelFactory
@@ -113,7 +113,8 @@ fun NightLifeStoreScreen(
     val isReviewer = appData.currentUser?.userType == "admin"
     val signInToPostTicketsMessage = stringResource(R.string.store_sign_in_post_tickets)
     val signInToBuyTicketsMessage = stringResource(R.string.store_sign_in_buy_tickets)
-    val squarePaymentHeldMessageFormat = stringResource(R.string.store_square_payment_held_format)
+    val stripePaymentHeldMessageFormat = stringResource(R.string.store_stripe_payment_held_format)
+    val stripePayoutReleasedMessageFormat = stringResource(R.string.store_stripe_payout_released_format)
     val paymentFailedMessageFormat = stringResource(R.string.store_payment_failed_format)
     val unknownErrorMessage = stringResource(R.string.store_unknown_error)
     val submitFailedMessageFormat = stringResource(R.string.store_submit_failed_format)
@@ -122,7 +123,7 @@ fun NightLifeStoreScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val paymentService = remember { SquarePaymentService() }
+    val paymentService = remember { StripePaymentService() }
     var showPostPage by remember { mutableStateOf(false) }
     var rejectNotes by remember { mutableStateOf("") }
 
@@ -327,7 +328,29 @@ fun NightLifeStoreScreen(
                                 )
                                 if (listing.payoutStatus == PayoutStatuses.HELD && listing.buyerConfirmedAt == null) {
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Button(onClick = { viewModel.confirmReceived(listing.id, currentUserId) }) {
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching {
+                                                    withContext(Dispatchers.IO) {
+                                                        paymentService.releaseSellerPayout(
+                                                            listingId = listing.id,
+                                                            buyerUserId = currentUserId
+                                                        )
+                                                    }
+                                                }.onSuccess { payout ->
+                                                    viewModel.refreshAll(currentUserId)
+                                                    snackbarHostState.showSnackbar(
+                                                        stripePayoutReleasedMessageFormat.format(payout.status)
+                                                    )
+                                                }.onFailure {
+                                                    snackbarHostState.showSnackbar(
+                                                        paymentFailedMessageFormat.format(it.message ?: unknownErrorMessage)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    ) {
                                         Text(stringResource(R.string.store_confirm_received_ticket))
                                     }
                                 }
@@ -479,7 +502,7 @@ fun NightLifeStoreScreen(
                                             )
                                         }
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(payment.checkoutUrl)))
-                                        snackbarHostState.showSnackbar(squarePaymentHeldMessageFormat.format(payment.status))
+                                        snackbarHostState.showSnackbar(stripePaymentHeldMessageFormat.format(payment.status))
                                     }.onFailure {
                                         snackbarHostState.showSnackbar(paymentFailedMessageFormat.format(it.message ?: unknownErrorMessage))
                                     }
@@ -597,20 +620,21 @@ private fun PostTicketListingPage(
     var price by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("1") }
     var receiverMethod by remember { mutableStateOf("") }
-    var sellerSquareEmail by remember { mutableStateOf("") }
-    var sellerSquareAccountId by remember { mutableStateOf("") }
-    var squareOnboardingUrl by remember { mutableStateOf("") }
-    var squareStatusText by remember { mutableStateOf("") }
-    var isConnectingSquare by remember { mutableStateOf(false) }
+    var sellerStripeEmail by remember { mutableStateOf("") }
+    var sellerStripeAccountId by remember { mutableStateOf("") }
+    var stripeOnboardingUrl by remember { mutableStateOf("") }
+    var stripeStatusText by remember { mutableStateOf("") }
+    var isConnectingStripe by remember { mutableStateOf(false) }
     var currentStep by remember { mutableStateOf(ListingStep.EVENT) }
     var proofUri by remember { mutableStateOf<Uri?>(null) }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val squarePaymentService = remember { SquarePaymentService() }
+    val context = LocalContext.current
+    val stripePaymentService = remember { StripePaymentService() }
     val unknownErrorMessage = stringResource(R.string.store_unknown_error)
     val defaultReceiverMethod = stringResource(R.string.store_default_receiver_method)
-    val squareAccountLinkedMessageFormat = stringResource(R.string.store_square_account_linked_format)
-    val squareConnectFailedMessageFormat = stringResource(R.string.store_square_connect_failed_format)
+    val stripeAccountLinkedMessageFormat = stringResource(R.string.store_stripe_account_linked_format)
+    val stripeConnectFailedMessageFormat = stringResource(R.string.store_stripe_connect_failed_format)
     LaunchedEffect(defaultReceiverMethod) {
         if (receiverMethod.isBlank()) {
             receiverMethod = defaultReceiverMethod
@@ -780,13 +804,13 @@ private fun PostTicketListingPage(
                 Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            stringResource(R.string.store_square_setup_section),
+                            stringResource(R.string.store_stripe_setup_section),
                             fontWeight = FontWeight.SemiBold,
                             color = NightLifeStyle.TextPrimary
                         )
                         OutlinedTextField(
-                            value = sellerSquareEmail,
-                            onValueChange = { sellerSquareEmail = it },
+                            value = sellerStripeEmail,
+                            onValueChange = { sellerStripeEmail = it },
                             label = { Text(stringResource(R.string.store_seller_payout_email_label)) },
                             modifier = Modifier.fillMaxWidth(),
                             colors = storeOutlinedFieldColors()
@@ -794,35 +818,36 @@ private fun PostTicketListingPage(
                         Button(
                             onClick = {
                                 scope.launch {
-                                    isConnectingSquare = true
+                                    isConnectingStripe = true
                                     runCatching {
                                         withContext(Dispatchers.IO) {
-                                            squarePaymentService.createSellerOnboardingLink(
+                                            stripePaymentService.createSellerOnboardingLink(
                                                 sellerUserId = sellerUserId,
-                                                sellerEmail = sellerSquareEmail.trim()
+                                                sellerEmail = sellerStripeEmail.trim()
                                             )
                                         }
                                     }.onSuccess { result ->
-                                        sellerSquareAccountId = result.sellerAccountId
-                                        squareOnboardingUrl = result.onboardingUrl
-                                        squareStatusText = squareAccountLinkedMessageFormat.format(result.status)
+                                        sellerStripeAccountId = result.sellerAccountId
+                                        stripeOnboardingUrl = result.onboardingUrl
+                                        stripeStatusText = stripeAccountLinkedMessageFormat.format(result.status)
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.onboardingUrl)))
                                     }.onFailure {
-                                        squareStatusText = squareConnectFailedMessageFormat.format(it.message ?: unknownErrorMessage)
+                                        stripeStatusText = stripeConnectFailedMessageFormat.format(it.message ?: unknownErrorMessage)
                                     }
-                                    isConnectingSquare = false
+                                    isConnectingStripe = false
                                 }
                             },
-                            enabled = sellerSquareEmail.isNotBlank() && !isConnectingSquare,
+                            enabled = sellerStripeEmail.isNotBlank() && !isConnectingStripe,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (isConnectingSquare) stringResource(R.string.store_square_connecting) else stringResource(R.string.store_connect_square_account))
+                            Text(if (isConnectingStripe) stringResource(R.string.store_stripe_connecting) else stringResource(R.string.store_connect_stripe_account))
                         }
-                        if (squareStatusText.isNotBlank()) {
-                            Text(squareStatusText, color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
+                        if (stripeStatusText.isNotBlank()) {
+                            Text(stripeStatusText, color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                         }
-                        if (squareOnboardingUrl.isNotBlank()) {
+                        if (stripeOnboardingUrl.isNotBlank()) {
                             Text(
-                                stringResource(R.string.store_onboarding_link_format, squareOnboardingUrl),
+                                stringResource(R.string.store_onboarding_link_format, stripeOnboardingUrl),
                                 color = NightLifeStyle.Cyan,
                                 fontSize = 12.sp
                             )
@@ -844,8 +869,8 @@ private fun PostTicketListingPage(
                         Text(stringResource(R.string.store_review_quantity_format, qty), color = NightLifeStyle.TextPrimary)
                         Text(stringResource(R.string.store_review_receiver_method_format, receiverMethod), color = NightLifeStyle.TextPrimary)
                         Text(
-                            if (sellerSquareAccountId.isBlank()) stringResource(R.string.store_square_account_not_connected) else stringResource(R.string.store_square_account_format, sellerSquareAccountId),
-                            color = if (sellerSquareAccountId.isBlank()) Color(0xFFEF4444) else NightLifeStyle.Success
+                            if (sellerStripeAccountId.isBlank()) stringResource(R.string.store_stripe_account_not_connected) else stringResource(R.string.store_stripe_account_format, sellerStripeAccountId),
+                            color = if (sellerStripeAccountId.isBlank()) Color(0xFFEF4444) else NightLifeStyle.Success
                         )
                     }
                 }
@@ -884,7 +909,7 @@ private fun PostTicketListingPage(
                                     qty = qty,
                                     receiverMethod = receiverMethod,
                                     proofSelected = proofUri != null,
-                                    squareSellerAccountId = sellerSquareAccountId
+                                    stripeSellerAccountId = sellerStripeAccountId
                                 )
                             ) return@Button
                             onSubmit(eventName.trim(), venue.trim(), parsedPrice, parsedQty, proof)
@@ -897,7 +922,7 @@ private fun PostTicketListingPage(
                             qty = qty,
                             receiverMethod = receiverMethod,
                             proofSelected = proofUri != null,
-                            squareSellerAccountId = sellerSquareAccountId
+                            stripeSellerAccountId = sellerStripeAccountId
                         )
                     ) {
                         Text(stringResource(R.string.store_submit_listing))
@@ -932,7 +957,7 @@ internal fun isPostTicketListingReady(
     qty: String,
     receiverMethod: String,
     proofSelected: Boolean,
-    squareSellerAccountId: String
+    stripeSellerAccountId: String
 ): Boolean {
     val parsedPrice = price.toDoubleOrNull()
     val parsedQty = qty.toIntOrNull()
@@ -940,7 +965,7 @@ internal fun isPostTicketListingReady(
         venue.isNotBlank() &&
         receiverMethod.isNotBlank() &&
         proofSelected &&
-        squareSellerAccountId.isNotBlank() &&
+        stripeSellerAccountId.isNotBlank() &&
         parsedPrice != null &&
         parsedPrice > 0.0 &&
         parsedQty != null &&

@@ -27,6 +27,19 @@ object SquareBackendConfig {
     const val PAYMENT_AUTHORIZATION_ERROR_MESSAGE = "Could not start Square checkout."
 }
 
+object StripeBackendConfig {
+    const val CREATE_SELLER_ONBOARDING_FUNCTION = "createStripeSellerOnboarding"
+    const val CREATE_CHECKOUT_SESSION_FUNCTION = "createStripeCheckoutSession"
+    const val RELEASE_SELLER_PAYOUT_FUNCTION = "releaseStripeSellerPayout"
+    const val FUNCTIONS_REGION = "us-central1"
+    const val DEFAULT_SELLER_STATUS = "onboarding_started"
+    const val DEFAULT_PAYMENT_STATUS = "checkout_created"
+    const val DEFAULT_PAYOUT_STATUS = "released"
+    const val SELLER_ONBOARDING_ERROR_MESSAGE = "Could not start Stripe onboarding."
+    const val PAYMENT_AUTHORIZATION_ERROR_MESSAGE = "Could not start Stripe checkout."
+    const val PAYOUT_RELEASE_ERROR_MESSAGE = "Could not release the seller payout."
+}
+
 object HttpContentTypes {
     const val APPLICATION_JSON = "application/json"
 }
