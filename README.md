@@ -127,26 +127,30 @@ cd ..
 
 ## Features Requiring Extra Backend Setup
 
-### Square Payments
+### Stripe Payments
 
-The Android app expects backend endpoints for seller onboarding and payment authorization:
+The Android app uses Firebase callable functions for Stripe Connect:
 
-- `POST /square/sellers/onboarding-link`
-- `POST /square/payments/authorize`
+- `createStripeSellerOnboarding` creates/reuses a seller Express account and opens Stripe onboarding.
+- `createStripeCheckoutSession` creates a buyer Checkout Session for the selected ticket.
+- `stripeWebhook` listens for `checkout.session.completed` and marks the listing as paid/held.
+- `releaseStripeSellerPayout` transfers funds to the connected seller after the buyer confirms receipt.
 
-Also required backend env vars:
+Set these Firebase secrets before deploying functions:
 
-- `SQUARE_ACCESS_TOKEN`
-- `SQUARE_APPLICATION_ID`
-- `SQUARE_LOCATION_ID`
-- `SQUARE_ENVIRONMENT`
+```bash
+npx -y firebase-tools@latest functions:secrets:set STRIPE_SECRET_KEY
+npx -y firebase-tools@latest functions:secrets:set STRIPE_WEBHOOK_SECRET
+npx -y firebase-tools@latest functions:secrets:set STRIPE_RETURN_BASE_URL
+```
 
-Recommended:
+`STRIPE_RETURN_BASE_URL` should be a valid HTTPS URL used for Stripe success, cancel, and onboarding return pages. For local prototype testing, use a Firebase Hosting URL or another temporary HTTPS page.
 
-- `SQUARE_WEBHOOK_SIGNATURE_KEY`
-- `APP_BASE_URL`
+Deploy after setting secrets:
 
-Update backend base URL in `app/src/main/java/com/yourapp/payment/SquarePaymentService.kt`.
+```bash
+npx -y firebase-tools@latest deploy --only functions,firestore
+```
 
 ## Common Commands
 
