@@ -221,7 +221,7 @@ fun NightLifeSettingsScreen(
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text("App", fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Night mode and notification preferences are coming soon.", color = NightLifeStyle.TextSecondary)
+                    Text("Notification preferences are coming soon.", color = NightLifeStyle.TextSecondary)
                 }
             }
 

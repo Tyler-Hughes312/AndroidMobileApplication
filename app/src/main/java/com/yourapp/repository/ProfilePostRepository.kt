@@ -90,6 +90,18 @@ class ProfilePostRepository(
         }
     }
 
+    suspend fun getAllPostsWithCover(): List<ProfilePostWithCover> {
+        val posts = getAll()
+        val remoteCoverByPostId = fetchCoverPhotoUrlsFromRemote(posts.map { it.id })
+        return posts.map { post ->
+            val coverPhotoUrl = remoteCoverByPostId[post.id]
+                ?: photoDao.getByProfilePostId(post.id)
+                    .firstOrNull()
+                    ?.let { photo -> photo.thumbnailUrl ?: photo.url }
+            ProfilePostWithCover(post = post, coverPhotoUrl = coverPhotoUrl)
+        }
+    }
+
     suspend fun getPostsWithCoverByTaggedVenueId(venueId: String): List<ProfilePostWithCover> {
         val trimmedVenueId = venueId.trim()
         if (trimmedVenueId.isBlank()) return emptyList()

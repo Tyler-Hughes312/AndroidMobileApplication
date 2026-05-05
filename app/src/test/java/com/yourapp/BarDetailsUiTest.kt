@@ -2,9 +2,11 @@ package com.yourapp
 
 import com.yourapp.model.TicketListing
 import com.yourapp.model.User
+import com.yourapp.model.Venue
 import com.yourapp.model.ProfilePost
 import com.yourapp.repository.ProfilePostWithCover
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BarDetailsUiTest {
@@ -131,5 +133,44 @@ class BarDetailsUiTest {
         val matched = matchingTaggedPostsForVenue(posts, venueId = "venue-123", venueName = "Sky Club")
 
         assertEquals(listOf(1L, 2L), matched.map { it.post.id })
+    }
+
+    @Test
+    fun `tagged post cover map resolves by venue id or venue name`() {
+        val posts = listOf(
+            ProfilePostWithCover(
+                post = ProfilePost(
+                    id = 10L,
+                    userId = "u10",
+                    caption = "ID match",
+                    taggedVenueId = "venue-1",
+                    taggedVenueName = "Unused",
+                    createdAt = 10L
+                ),
+                coverPhotoUrl = "https://example.com/id-cover.jpg"
+            ),
+            ProfilePostWithCover(
+                post = ProfilePost(
+                    id = 11L,
+                    userId = "u11",
+                    caption = "Name match",
+                    taggedVenueId = null,
+                    taggedVenueName = "The Copper Room",
+                    createdAt = 11L
+                ),
+                coverPhotoUrl = "https://example.com/name-cover.jpg"
+            )
+        )
+        val venues = listOf(
+            Venue(id = "venue-1", name = "Sky Club", latitude = 0.0, longitude = 0.0),
+            Venue(id = "venue-2", name = "The Copper Room", latitude = 0.0, longitude = 0.0),
+            Venue(id = "venue-3", name = "No Tagged Posts", latitude = 0.0, longitude = 0.0)
+        )
+
+        val coverByVenueId = taggedPostCoverByVenueId(posts, venues)
+
+        assertEquals("https://example.com/id-cover.jpg", coverByVenueId["venue-1"])
+        assertEquals("https://example.com/name-cover.jpg", coverByVenueId["venue-2"])
+        assertNull(coverByVenueId["venue-3"])
     }
 }
