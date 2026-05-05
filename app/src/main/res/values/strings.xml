@@ -184,12 +184,7 @@
     <string name="store_transfer_method_example">Example: Ticketmaster transfer, QR handoff, email transfer</string>
     <string name="store_upload_ticket_proof">Upload Ticket Proof</string>
     <string name="store_proof_selected">Proof Selected</string>
-    <string name="store_square_setup_section">Seller payout setup</string>
     <string name="store_seller_payout_email_label">Seller payout email</string>
-    <string name="store_square_account_linked_format">Payout email saved: %1$s</string>
-    <string name="store_square_connect_failed_format">Could not save payout email: %1$s</string>
-    <string name="store_square_connecting">Saving...</string>
-    <string name="store_connect_square_account">Save payout email</string>
     <string name="store_onboarding_link_format">Onboarding link: %1$s</string>
     <string name="store_review_listing_section">Review listing</string>
     <string name="store_review_event_format">Event: %1$s</string>
@@ -197,8 +192,6 @@
     <string name="store_review_price_format">Price: %1$s</string>
     <string name="store_review_quantity_format">Quantity: %1$s</string>
     <string name="store_review_receiver_method_format">Receiver method: %1$s</string>
-    <string name="store_square_account_not_connected">Square account: not connected</string>
-    <string name="store_square_account_format">Square account: %1$s</string>
     <string name="store_stripe_setup_section">Stripe payout setup</string>
     <string name="store_stripe_account_linked_format">Stripe onboarding started: %1$s</string>
     <string name="store_stripe_connect_failed_format">Could not start Stripe onboarding: %1$s</string>
@@ -209,7 +202,6 @@
     <string name="store_submit_listing">Submit listing</string>
     <string name="store_sign_in_post_tickets">Sign in to post tickets.</string>
     <string name="store_sign_in_buy_tickets">Sign in to buy tickets.</string>
-    <string name="store_square_payment_held_format">Square checkout %1$s. Complete payment in the browser.</string>
     <string name="store_stripe_payment_held_format">Stripe checkout %1$s. Complete payment in the browser.</string>
     <string name="store_stripe_payout_released_format">Seller payout %1$s.</string>
     <string name="store_payment_failed_format">Payment failed: %1$s</string>

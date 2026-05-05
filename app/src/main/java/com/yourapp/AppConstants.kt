@@ -17,16 +17,6 @@ object VenueCrowdStatuses {
     const val VERY_BUSY = "Very Busy"
 }
 
-object SquareBackendConfig {
-    const val CREATE_CHECKOUT_FUNCTION = "createSquareCheckout"
-    const val FUNCTIONS_REGION = "us-central1"
-    const val BUYER_PAYMENT_AUTHORIZATION_PATH = "/square/payments/authorize"
-    const val DEFAULT_SELLER_STATUS = "pending"
-    const val DEFAULT_PAYMENT_STATUS = "checkout_created"
-    const val SELLER_ONBOARDING_ERROR_MESSAGE = "Could not start Square onboarding."
-    const val PAYMENT_AUTHORIZATION_ERROR_MESSAGE = "Could not start Square checkout."
-}
-
 object StripeBackendConfig {
     const val CREATE_SELLER_ONBOARDING_FUNCTION = "createStripeSellerOnboarding"
     const val CREATE_CHECKOUT_SESSION_FUNCTION = "createStripeCheckoutSession"

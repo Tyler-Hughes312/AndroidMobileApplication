@@ -14,7 +14,7 @@ class PostTicketValidationTest {
             qty = "2",
             receiverMethod = "Ticketmaster transfer",
             proofSelected = true,
-            squareSellerAccountId = "seller_1"
+            stripeSellerAccountId = "seller_1"
         )
         assertFalse(result)
     }
@@ -28,7 +28,7 @@ class PostTicketValidationTest {
             qty = "1",
             receiverMethod = "Mobile transfer",
             proofSelected = true,
-            squareSellerAccountId = "seller_abc"
+            stripeSellerAccountId = "seller_abc"
         )
         assertTrue(result)
     }
