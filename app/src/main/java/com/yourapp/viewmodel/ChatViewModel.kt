@@ -157,8 +157,8 @@ class ChatViewModel(
                     ChatThreadWithOther(
                         thread = ChatThread(id = localThreadId, createdAt = createdAt, updatedAt = updatedAt),
                         otherParticipants = otherParticipants,
-                        unreadCount = unreadCounts[userId] ?: 0,
-                        isNewForCurrentUser = newThreadFor.contains(userId),
+                        unreadCount = resolveUnreadCountForUser(unreadCounts, selfIds),
+                        isNewForCurrentUser = containsAnyIdentity(newThreadFor, selfIds),
                         lastMessagePreview = lastMessagePreview,
                         lastMessageType = lastMessageType
                     )
@@ -1044,15 +1044,18 @@ class ChatViewModel(
         val threadDocId = threadDocIdByLocalId[threadId] ?: return
         val threadRef = firestore.collection(FirestoreCollections.CHAT_THREADS).document(threadDocId)
         runCatching {
+            val selfIds = resolveUserIdentityCandidates(currentUserId)
             val snapshot = Tasks.await(threadRef.get())
             val unreadCounts = ((snapshot.get(FirestoreFields.UNREAD_COUNTS) as? Map<*, *>) ?: emptyMap<Any, Any>())
                 .mapNotNull { (k, v) -> (k as? String)?.let { key -> key to ((v as? Number)?.toInt() ?: 0) } }
                 .toMap()
                 .toMutableMap()
-            unreadCounts[currentUserId] = 0
+            selfIds.forEach { selfId ->
+                unreadCounts[selfId] = 0
+            }
             val newThreadFor = ((snapshot.get(FirestoreFields.NEW_THREAD_FOR) as? List<*>) ?: emptyList<Any>())
                 .mapNotNull { it as? String }
-                .filter { it != currentUserId }
+                .filterNot { selfIds.contains(it) }
             Tasks.await(
                 threadRef.set(
                     mapOf(
@@ -1070,7 +1073,7 @@ class ChatViewModel(
             val now = System.currentTimeMillis()
             val batch = firestore.batch()
             unreadMessages.documents
-                .filter { it.getString(FirestoreFields.SENDER_ID) != currentUserId }
+                .filterNot { selfIds.contains(it.getString(FirestoreFields.SENDER_ID).orEmpty()) }
                 .forEach { unreadMessageDocument -> batch.update(unreadMessageDocument.reference, FirestoreFields.READ_AT, now) }
             if (!unreadMessages.isEmpty) {
                 Tasks.await(batch.commit())
@@ -1086,6 +1089,15 @@ class ChatViewModel(
                 item.copy(unreadCount = 0, isNewForCurrentUser = false)
             }
         }
+    }
+
+    private fun resolveUnreadCountForUser(unreadCounts: Map<String, Int>, selfIds: Set<String>): Int {
+        if (selfIds.isEmpty()) return 0
+        return selfIds.maxOfOrNull { selfId -> unreadCounts[selfId] ?: 0 } ?: 0
+    }
+
+    private fun containsAnyIdentity(values: List<String>, selfIds: Set<String>): Boolean {
+        return values.any { value -> selfIds.contains(value) }
     }
 
     private suspend fun resolveUserIdentityCandidates(userId: String): Set<String> {

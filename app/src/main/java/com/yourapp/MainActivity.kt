@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
                     )
                     val mapVenues by mapViewModel.venues.collectAsState()
                     val friendCheckinsByVenueId = appData.friendCheckinsByVenueId
+                    val checkedInFriendNames = friendCheckinsByVenueId.values.flatten().toSet()
                     val totalGoingByVenueId = appData.totalGoingByVenueId
                     val selectedBarVenue = (if (mapVenues.isNotEmpty()) mapVenues else appData.venues)
                         .firstOrNull { it.id == selectedBarVenueId }
@@ -232,6 +233,21 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val venueSourceForHome = if (mapVenues.isNotEmpty()) mapVenues else appData.venues
+                    val taggedPostCoverByVenueId by androidx.compose.runtime.produceState<Map<String, String?>>(
+                        initialValue = emptyMap(),
+                        venueSourceForHome,
+                        settingsRefreshKey
+                    ) {
+                        value = withContext(Dispatchers.IO) {
+                            val profilePostRepository = nightlifeApplication?.profilePostRepository
+                                ?: return@withContext emptyMap()
+                            val taggedPostsWithCover = profilePostRepository.getAllPostsWithCover()
+                            taggedPostCoverByVenueId(
+                                posts = taggedPostsWithCover,
+                                venues = venueSourceForHome
+                            )
+                        }
+                    }
                     val barsFromDb = venueSourceForHome
                         .sortedByDescending { totalGoingByVenueId[it.id] ?: 0 }
                         .mapIndexed { venueIndex, venue ->
@@ -243,7 +259,8 @@ class MainActivity : ComponentActivity() {
                             venueId = venue.id,
                             name = venue.name,
                             imageRes = R.drawable.map_placeholder,
-                            rating = 0.0,
+                            taggedPostImageUrl = taggedPostCoverByVenueId[venue.id],
+                            rating = venue.rating ?: 0.0,
                             distance = venue.address ?: "",
                             tags = listOf(venue.type),
                             status = "",
@@ -319,6 +336,7 @@ class MainActivity : ComponentActivity() {
                             NightLifeHomeScreen(
                                 mockBars = bars,
                                 mockFriends = friends,
+                                checkedInFriendNames = checkedInFriendNames,
                                 mapImageRes = R.drawable.map_placeholder,
                                 currentPage = currentPage,
                                 onNavigateToHome = { },
