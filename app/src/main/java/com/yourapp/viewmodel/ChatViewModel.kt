@@ -80,6 +80,8 @@ class ChatViewModel(
 
     private val _participants = MutableStateFlow<List<ChatParticipant>>(emptyList())
     val participants: StateFlow<List<ChatParticipant>> = _participants.asStateFlow()
+    private val _participantDisplayNames = MutableStateFlow<Map<String, String>>(emptyMap())
+    val participantDisplayNames: StateFlow<Map<String, String>> = _participantDisplayNames.asStateFlow()
 
     private val _selectedThreadId = MutableStateFlow<Long?>(null)
     val selectedThreadId: StateFlow<Long?> = _selectedThreadId.asStateFlow()
@@ -619,6 +621,7 @@ class ChatViewModel(
         _currentThread.value = null
         _messages.value = emptyList()
         _participants.value = emptyList()
+        _participantDisplayNames.value = emptyMap()
     }
 
     fun loadMessagesForThread(threadId: Long) {
@@ -657,21 +660,29 @@ class ChatViewModel(
 
     fun loadParticipantsForThread(threadId: Long) {
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 val threadDocId = threadDocIdByLocalId[threadId] ?: return@withContext emptyList()
                 val threadSnapshot = Tasks.await(firestore.collection(FirestoreCollections.CHAT_THREADS).document(threadDocId).get())
                 val participantIds = (threadSnapshot.get(FirestoreFields.PARTICIPANT_IDS) as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-                participantIds.mapIndexed { participantIndex, participantUserId ->
-                    fetchAndCacheUserById(participantUserId)
-                    ChatParticipant(
-                        id = participantIndex.toLong(),
-                        threadId = threadId,
-                        userId = participantUserId,
-                        joinedAt = threadSnapshot.getLong(FirestoreFields.CREATED_AT) ?: System.currentTimeMillis()
+                val participantList = participantIds.mapIndexed { participantIndex, participantUserId ->
+                    val resolvedUser = fetchAndCacheUserById(participantUserId)
+                    val displayName = resolvedUser?.displayName
+                        ?: resolvedUser?.email?.substringBefore("@")
+                        ?: participantUserId
+                    participantUserId to Pair(
+                        ChatParticipant(
+                            id = participantIndex.toLong(),
+                            threadId = threadId,
+                            userId = participantUserId,
+                            joinedAt = threadSnapshot.getLong(FirestoreFields.CREATED_AT) ?: System.currentTimeMillis()
+                        ),
+                        displayName
                     )
                 }
+                participantList
             }
-            _participants.value = list
+            _participants.value = result.map { it.second.first }
+            _participantDisplayNames.value = result.associate { it.first to it.second.second }
         }
     }
 

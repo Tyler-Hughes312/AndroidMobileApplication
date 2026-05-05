@@ -93,6 +93,8 @@ fun NightLifeChatDetailScreen(
     val androidApplication = LocalContext.current.applicationContext as Application
     val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(androidApplication))
     val messages by viewModel.messages.collectAsState(initial = emptyList())
+    val participants by viewModel.participants.collectAsState(initial = emptyList())
+    val participantDisplayNames by viewModel.participantDisplayNames.collectAsState(initial = emptyMap())
     var inputText by remember { mutableStateOf("") }
     var fullScreenMediaUrl by remember { mutableStateOf<String?>(null) }
     var fullScreenMediaType by remember { mutableStateOf<String?>(null) }
@@ -150,6 +152,7 @@ fun NightLifeChatDetailScreen(
             scope.launch { listState.animateScrollToItem(messages.lastIndex) }
         }
     }
+    val isGroupChat = participants.size > 2
 
     Column(modifier = Modifier.fillMaxSize().background(NightLifeStyle.ScreenBackground)) {
         TopAppBar(
@@ -190,6 +193,8 @@ fun NightLifeChatDetailScreen(
                 MessageRow(
                     message = chatMessage,
                     isFromMe = chatMessage.senderId == currentUserId,
+                    isGroupChat = isGroupChat,
+                    senderLabel = participantDisplayNames[chatMessage.senderId] ?: chatMessage.senderId,
                     onMediaTap = { mediaUrl, mediaType ->
                         fullScreenMediaUrl = mediaUrl
                         fullScreenMediaType = mediaType
@@ -301,6 +306,8 @@ fun NightLifeChatDetailScreen(
 private fun MessageRow(
     message: ChatMessage,
     isFromMe: Boolean,
+    isGroupChat: Boolean,
+    senderLabel: String,
     onMediaTap: (String, String) -> Unit
 ) {
     Row(
@@ -316,52 +323,63 @@ private fun MessageRow(
                 )
                 .padding(12.dp)
         ) {
-            when (message.type) {
-                "image" -> {
-                    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-                    AsyncImage(
-                        model = message.mediaUrl,
-                        contentDescription = stringResource(R.string.chat_image_message_content_description),
-                        modifier = Modifier
-                            .fillMaxWidth(0.6f)
-                            .height((screenWidth.value * 0.4f).dp)
-                            .clickable {
-                                val url = message.mediaUrl ?: return@clickable
-                                onMediaTap(url, "image")
-                            }
-                    )
-                    if (message.text.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(text = message.text, color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary, fontSize = 14.sp)
-                    }
-                }
-                "video" -> {
-                    AndroidView(
-                        modifier = Modifier
-                            .fillMaxWidth(0.7f)
-                            .height(180.dp)
-                            .clickable {
-                                val url = message.mediaUrl ?: return@clickable
-                                onMediaTap(url, "video")
-                            },
-                        factory = { viewContext ->
-                            VideoView(viewContext).apply {
-                                message.mediaUrl?.let { setVideoURI(Uri.parse(it)) }
-                                seekTo(1)
-                            }
-                        }
-                    )
-                    if (message.text.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(text = message.text, color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary, fontSize = 14.sp)
-                    }
-                }
-                else -> {
+            Column {
+                if (isGroupChat && !isFromMe) {
                     Text(
-                        text = message.text,
-                        color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary,
-                        fontSize = 14.sp
+                        text = senderLabel,
+                        color = NightLifeStyle.TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
+                }
+                when (message.type) {
+                    "image" -> {
+                        val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+                        AsyncImage(
+                            model = message.mediaUrl,
+                            contentDescription = stringResource(R.string.chat_image_message_content_description),
+                            modifier = Modifier
+                                .fillMaxWidth(0.6f)
+                                .height((screenWidth.value * 0.4f).dp)
+                                .clickable {
+                                    val url = message.mediaUrl ?: return@clickable
+                                    onMediaTap(url, "image")
+                                }
+                        )
+                        if (message.text.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(text = message.text, color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary, fontSize = 14.sp)
+                        }
+                    }
+                    "video" -> {
+                        AndroidView(
+                            modifier = Modifier
+                                .fillMaxWidth(0.7f)
+                                .height(180.dp)
+                                .clickable {
+                                    val url = message.mediaUrl ?: return@clickable
+                                    onMediaTap(url, "video")
+                                },
+                            factory = { viewContext ->
+                                VideoView(viewContext).apply {
+                                    message.mediaUrl?.let { setVideoURI(Uri.parse(it)) }
+                                    seekTo(1)
+                                }
+                            }
+                        )
+                        if (message.text.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(text = message.text, color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary, fontSize = 14.sp)
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = message.text,
+                            color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary,
+                            fontSize = 14.sp
+                        )
+                    }
                 }
             }
         }

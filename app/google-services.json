@@ -1,6 +1,7 @@
 {
   "project_info": {
     "project_number": "1056544589166",
+    "firebase_url": "https://uc3m-it-2026-16504-g08-97-default-rtdb.firebaseio.com",
     "project_id": "uc3m-it-2026-16504-g08-97",
     "storage_bucket": "uc3m-it-2026-16504-g08-97.firebasestorage.app"
   },
@@ -13,6 +14,14 @@
         }
       },
       "oauth_client": [
+        {
+          "client_id": "1056544589166-03qd08cfa8stdtg3ultaofc99sqtimi2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "edu.UC3M.whereuat",
+            "certificate_hash": "f08b1c1eea14ecbb61cf97214dc5c31667983529"
+          }
+        },
         {
           "client_id": "1056544589166-ko4tceto1d6lnmqe6pe5mfge2c7pumb9.apps.googleusercontent.com",
           "client_type": 3
