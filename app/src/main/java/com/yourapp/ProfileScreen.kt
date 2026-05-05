@@ -779,16 +779,20 @@ fun NightLifeProfilePostDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Posts") },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                title = { Text("Posts", color = NightLifeStyle.TextPrimary) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 navigationIcon = {
                     Button(onClick = onBack) {
-                        Text("Back")
+                        Text("Back", color = Color.White)
                     }
                 },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = "Settings",
+                            tint = NightLifeStyle.TextSecondary
+                        )
                     }
                 }
             )
@@ -808,13 +812,13 @@ fun NightLifeProfilePostDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color.White)
+                .background(NightLifeStyle.ScreenBackground)
         ) {
             if (orderedFeed.isEmpty()) {
                 item {
                     Text(
                         text = "No posts yet.",
-                        color = Color.Gray,
+                        color = NightLifeStyle.TextSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -841,7 +845,7 @@ fun NightLifeProfilePostDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface),
                         shape = RoundedCornerShape(0.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
@@ -853,7 +857,7 @@ fun NightLifeProfilePostDetailScreen(
                         ) {
                             Text(
                                 text = profileUser?.displayName ?: "NightLife User",
-                                color = Color(0xFF0F172A),
+                                color = NightLifeStyle.TextPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
                             )
@@ -889,7 +893,7 @@ fun NightLifeProfilePostDetailScreen(
                                     Icon(
                                         imageVector = Icons.Filled.FavoriteBorder,
                                         contentDescription = "Like",
-                                        tint = if (likedByCurrentUser) Color(0xFFDC2626) else Color.Black
+                                        tint = if (likedByCurrentUser) Color(0xFFDC2626) else NightLifeStyle.TextPrimary
                                     )
                                 }
                             }
@@ -903,14 +907,14 @@ fun NightLifeProfilePostDetailScreen(
                                     likedByCurrentUser -> "Liked by you and ${likeCount - 1} others"
                                     else -> "$likeCount likes"
                                 },
-                                color = Color(0xFF0F172A),
+                                color = NightLifeStyle.TextPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
                             )
                             post.caption?.takeIf { it.isNotBlank() }?.let { caption ->
                                 Text(
                                     text = "${profileUser?.displayName ?: "user"} $caption",
-                                    color = Color(0xFF0F172A),
+                                    color = NightLifeStyle.TextPrimary,
                                     fontSize = 14.sp,
                                     modifier = Modifier.padding(top = 4.dp)
                                 )
@@ -921,14 +925,14 @@ fun NightLifeProfilePostDetailScreen(
                                 } else {
                                     "Comments"
                                 },
-                                color = Color(0xFF64748B),
+                                color = NightLifeStyle.TextSecondary,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
                             commentsForPost.takeLast(2).forEach { comment ->
                                 Text(
                                     text = "${comment.authorName} ${comment.text}",
-                                    color = Color(0xFF334155),
+                                    color = NightLifeStyle.TextSecondary,
                                     fontSize = 13.sp,
                                     modifier = Modifier.padding(top = 3.dp)
                                 )
@@ -943,7 +947,8 @@ fun NightLifeProfilePostDetailScreen(
                                     value = inlineCommentInput[post.id] ?: "",
                                     onValueChange = { inlineCommentInput[post.id] = it },
                                     placeholder = { Text("Add a comment...") },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    colors = profileOutlinedFieldColors()
                                 )
                                 Spacer(modifier = Modifier.size(8.dp))
                                 Button(
@@ -976,7 +981,7 @@ fun NightLifeProfilePostDetailScreen(
                             }
                             Text(
                                 text = formatEpochMillis(post.createdAt),
-                                color = Color(0xFF94A3B8),
+                                color = NightLifeStyle.TextSecondary,
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)
                             )
@@ -1006,14 +1011,14 @@ private fun ProfileUsersListScaffold(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                title = { Text(title, color = NightLifeStyle.TextPrimary) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 navigationIcon = {
-                    Button(onClick = onBack) { Text("Back") }
+                    Button(onClick = onBack) { Text("Back", color = Color.White) }
                 },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = NightLifeStyle.TextSecondary)
                     }
                 }
             )
@@ -1033,13 +1038,13 @@ private fun ProfileUsersListScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFFF1F5F9))
+                .background(NightLifeStyle.ScreenBackground)
         ) {
             if (users.isEmpty()) {
                 item {
                     Text(
                         text = stringResource(R.string.profile_no_users),
-                        color = Color.Gray,
+                        color = NightLifeStyle.TextSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -1057,19 +1062,19 @@ private fun ProfileUsersListScaffold(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFE2E8F0)),
+                                .background(NightLifeStyle.MutedSurface),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = displayName.firstOrNull()?.uppercase() ?: "?",
-                                color = Color(0xFF334155),
+                                color = NightLifeStyle.TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         Spacer(modifier = Modifier.size(10.dp))
                         Text(
                             text = displayName,
-                            color = Color(0xFF1E293B)
+                            color = NightLifeStyle.TextPrimary
                         )
                     }
                 }
@@ -1087,7 +1092,7 @@ private fun ProfileBottomBar(
     onNavigateToStore: () -> Unit,
     onNavigateToProfile: () -> Unit
 ) {
-    BottomAppBar(containerColor = Color.White) {
+    BottomAppBar(containerColor = NightLifeStyle.Surface) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceAround,
@@ -1097,35 +1102,35 @@ private fun ProfileBottomBar(
                 Icon(
                     Icons.Filled.Home,
                     contentDescription = "Home",
-                    tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray
+                    tint = if (currentPage == 0) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
             IconButton(onClick = onNavigateToChats) {
                 Icon(
                     Icons.Filled.Email,
                     contentDescription = "Chats",
-                    tint = if (currentPage == 1) Color(0xFF7C3AED) else Color.Gray
+                    tint = if (currentPage == 1) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
             IconButton(onClick = onNavigateToMap) {
                 Icon(
                     imageVector = Icons.Filled.Place,
                     contentDescription = "Map",
-                    tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Blue
+                    tint = if (currentPage == 2) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
             IconButton(onClick = onNavigateToStore) {
                 Icon(
                     Icons.Filled.ShoppingCart,
                     contentDescription = "Store",
-                    tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray
+                    tint = if (currentPage == 3) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
             IconButton(onClick = onNavigateToProfile) {
                 Icon(
                     Icons.Filled.Person,
                     contentDescription = "Profile",
-                    tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray
+                    tint = if (currentPage == 4) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
         }
@@ -1136,6 +1141,21 @@ private fun formatEpochMillis(epochMillis: Long): String {
     val formatter = SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault())
     return formatter.format(Date(epochMillis))
 }
+
+@Composable
+private fun profileOutlinedFieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = NightLifeStyle.ElevatedSurface,
+    unfocusedContainerColor = NightLifeStyle.ElevatedSurface,
+    disabledContainerColor = NightLifeStyle.ElevatedSurface,
+    focusedBorderColor = NightLifeStyle.Cyan,
+    unfocusedBorderColor = NightLifeStyle.MutedSurface,
+    focusedTextColor = NightLifeStyle.TextPrimary,
+    unfocusedTextColor = NightLifeStyle.TextPrimary,
+    focusedLabelColor = NightLifeStyle.Cyan,
+    unfocusedLabelColor = NightLifeStyle.TextSecondary,
+    focusedPlaceholderColor = NightLifeStyle.TextSecondary,
+    unfocusedPlaceholderColor = NightLifeStyle.TextSecondary
+)
 
 internal fun resolveProfileViewerId(currentUserId: String?): String? {
     return currentUserId?.takeIf { it.isNotBlank() }
@@ -1189,7 +1209,8 @@ private fun AddPostSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = NightLifeStyle.Surface
     ) {
         Column(
             modifier = Modifier
@@ -1201,7 +1222,7 @@ private fun AddPostSheet(
                 text = "Create post",
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp,
-                color = Color(0xFF1E293B)
+                color = NightLifeStyle.TextPrimary
             )
             Spacer(modifier = Modifier.height(10.dp))
             Button(
@@ -1234,7 +1255,7 @@ private fun AddPostSheet(
                 )
                 Text(
                     text = "${selectedImageUris.size} photo(s) selected",
-                    color = Color(0xFF64748B),
+                    color = NightLifeStyle.TextSecondary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 6.dp)
                 )
@@ -1245,7 +1266,8 @@ private fun AddPostSheet(
                 onValueChange = { caption = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Caption") },
-                placeholder = { Text("Write a caption...") }
+                placeholder = { Text("Write a caption...") },
+                colors = profileOutlinedFieldColors()
             )
             Spacer(modifier = Modifier.height(10.dp))
             ExposedDropdownMenuBox(
@@ -1260,7 +1282,8 @@ private fun AddPostSheet(
                         .menuAnchor()
                         .fillMaxWidth(),
                     label = { Text("Tagged venue") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = venueMenuExpanded) }
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = venueMenuExpanded) },
+                    colors = profileOutlinedFieldColors()
                 )
                 DropdownMenu(
                     expanded = venueMenuExpanded,

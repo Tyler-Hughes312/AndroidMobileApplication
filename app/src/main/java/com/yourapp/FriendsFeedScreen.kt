@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -128,18 +129,33 @@ fun NightLifeFriendsFeedScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(NightLifeStyle.ScreenBackground)) {
         TopAppBar(
-            title = { Text(stringResource(R.string.friends_feed_title), fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            title = {
+                Text(
+                    stringResource(R.string.friends_feed_title),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = NightLifeStyle.TextPrimary
+                )
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = NightLifeStyle.TextSecondary
+                    )
                 }
             },
             actions = {
                 IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings))
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.action_settings),
+                        tint = NightLifeStyle.TextSecondary
+                    )
                 }
             },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface)
         )
 
         OutlinedTextField(
@@ -150,7 +166,19 @@ fun NightLifeFriendsFeedScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             placeholder = { Text(stringResource(R.string.friends_feed_search_placeholder)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.friends_feed_search_content_description)) },
-            singleLine = true
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = NightLifeStyle.ElevatedSurface,
+                unfocusedContainerColor = NightLifeStyle.ElevatedSurface,
+                focusedBorderColor = NightLifeStyle.Cyan,
+                unfocusedBorderColor = NightLifeStyle.MutedSurface,
+                focusedTextColor = NightLifeStyle.TextPrimary,
+                unfocusedTextColor = NightLifeStyle.TextPrimary,
+                focusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                unfocusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                focusedLeadingIconColor = NightLifeStyle.Cyan,
+                unfocusedLeadingIconColor = NightLifeStyle.TextSecondary
+            )
         )
 
         Text(
@@ -173,7 +201,7 @@ fun NightLifeFriendsFeedScreen(
                 text = stringResource(R.string.friends_feed_no_checkins),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 fontSize = 13.sp,
-                color = Color.Gray
+                color = NightLifeStyle.TextSecondary
             )
         } else {
             val nearbyVenueLabel = stringResource(R.string.friends_feed_nearby_venue)
@@ -226,7 +254,7 @@ fun NightLifeFriendsFeedScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(request.fromUserDisplayName, fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                         if (request.fromUserEmail.isNotBlank()) {
-                            Text(request.fromUserEmail, color = Color.Gray, fontSize = 12.sp)
+                            Text(request.fromUserEmail, color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -258,7 +286,7 @@ fun NightLifeFriendsFeedScreen(
             ),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             fontSize = 12.sp,
-            color = Color.Gray
+            color = NightLifeStyle.TextSecondary
         )
 
         if (searchedUsers.isEmpty()) {
@@ -266,7 +294,7 @@ fun NightLifeFriendsFeedScreen(
                 userSearchStatus ?: stringResource(R.string.friends_feed_no_users_found),
                 modifier = Modifier.padding(16.dp),
                 fontSize = 14.sp,
-                color = Color.Gray
+                color = NightLifeStyle.TextSecondary
             )
         } else {
             LazyColumn(
@@ -291,7 +319,7 @@ fun NightLifeFriendsFeedScreen(
                             )
                             Text(
                                 text = user.email,
-                                color = Color.Gray,
+                                color = NightLifeStyle.TextSecondary,
                                 fontSize = 12.sp
                             )
                         }

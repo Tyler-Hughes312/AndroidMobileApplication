@@ -7,6 +7,7 @@ package com.yourapp.repository
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import android.util.Log
 import com.yourapp.FirestoreCollections
 import com.yourapp.FirestoreFields
 import com.yourapp.dao.TicketListingDao
@@ -35,7 +36,7 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
         }.getOrNull()
         val remote = listingDocument?.let { mapListingDoc(it) }
         if (remote != null) {
-            ticketListingDao.insert(remote)
+            cacheLocallySafely(remote)
             return remote
         }
         return null
@@ -62,7 +63,7 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
             ).documents
         }.getOrDefault(emptyList())
         val mapped = sellerListingDocuments.mapNotNull { mapListingDoc(it) }.sortedByDescending { it.createdAt }
-        mapped.forEach { ticketListingDao.insert(it) }
+        mapped.forEach { cacheLocallySafely(it) }
         return mapped
     }
 
@@ -104,7 +105,7 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
                 )
             )
         )
-        ticketListingDao.insert(resolvedListing)
+        cacheLocallySafely(resolvedListing)
     }
 
     suspend fun update(ticketListing: TicketListing) {
@@ -170,8 +171,21 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
             Tasks.await(firestore.collection(FirestoreCollections.TICKET_LISTINGS).get(Source.SERVER)).documents
         }.getOrDefault(emptyList())
         val mapped = listingDocuments.mapNotNull { mapListingDoc(it) }.sortedByDescending { it.createdAt }
-        mapped.forEach { ticketListingDao.insert(it) }
+        mapped.forEach { cacheLocallySafely(it) }
         return mapped
+    }
+
+    private suspend fun cacheLocallySafely(listing: TicketListing) {
+        runCatching { ticketListingDao.insert(listing) }
+            .onFailure { error ->
+                // Remote listing can reference seller IDs not present in local Room users table.
+                // Keep UI functional by skipping the cache write instead of crashing the app.
+                Log.w(
+                    "TicketListingRepository",
+                    "Skipping local cache insert for listingId=${listing.id} sellerId=${listing.sellerId}",
+                    error
+                )
+            }
     }
 
     private fun mapListingDoc(listingDocument: com.google.firebase.firestore.DocumentSnapshot): TicketListing? {

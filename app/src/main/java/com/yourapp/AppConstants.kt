@@ -19,6 +19,7 @@ object VenueCrowdStatuses {
 
 object SquareBackendConfig {
     const val CREATE_CHECKOUT_FUNCTION = "createSquareCheckout"
+    const val FUNCTIONS_REGION = "us-central1"
     const val BUYER_PAYMENT_AUTHORIZATION_PATH = "/square/payments/authorize"
     const val DEFAULT_SELLER_STATUS = "pending"
     const val DEFAULT_PAYMENT_STATUS = "checkout_created"
