@@ -39,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -152,15 +153,30 @@ fun NightLifeChatDetailScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(NightLifeStyle.ScreenBackground)) {
         TopAppBar(
-            title = { Text(stringResource(R.string.chat_title), fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            title = {
+                Text(
+                    stringResource(R.string.chat_title),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = NightLifeStyle.TextPrimary
+                )
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = NightLifeStyle.Cyan
+                    )
                 }
             },
             actions = {
                 IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings))
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.action_settings),
+                        tint = NightLifeStyle.TextSecondary
+                    )
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface)
@@ -222,7 +238,7 @@ fun NightLifeChatDetailScreen(
                     )
                 }
             ) {
-                Icon(Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.chat_send_photo_content_description), tint = NightLifeStyle.Accent)
+                Icon(Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.chat_send_photo_content_description), tint = NightLifeStyle.Cyan)
             }
             IconButton(
                 onClick = {
@@ -233,14 +249,25 @@ fun NightLifeChatDetailScreen(
                     )
                 }
             ) {
-                Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.chat_send_video_content_description), tint = NightLifeStyle.Accent)
+                Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.chat_send_video_content_description), tint = NightLifeStyle.Cyan)
             }
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.chat_message_placeholder)) },
-                shape = RoundedCornerShape(24.dp)
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = NightLifeStyle.Surface,
+                    unfocusedContainerColor = NightLifeStyle.Surface,
+                    focusedBorderColor = NightLifeStyle.Cyan,
+                    unfocusedBorderColor = NightLifeStyle.TextSecondary,
+                    focusedTextColor = NightLifeStyle.TextPrimary,
+                    unfocusedTextColor = NightLifeStyle.TextPrimary,
+                    focusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                    unfocusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                    cursorColor = NightLifeStyle.Cyan
+                )
             )
             IconButton(
                 onClick = {
@@ -250,7 +277,11 @@ fun NightLifeChatDetailScreen(
                     }
                 }
             ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.action_send))
+                Icon(
+                    Icons.AutoMirrored.Filled.Send,
+                    contentDescription = stringResource(R.string.action_send),
+                    tint = if (inputText.isBlank()) NightLifeStyle.TextSecondary else NightLifeStyle.Cyan
+                )
             }
         }
     }
