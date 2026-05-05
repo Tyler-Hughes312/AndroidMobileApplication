@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
@@ -47,6 +48,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -76,6 +78,7 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
@@ -295,11 +298,26 @@ fun NightLifeMapScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.map_title), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
+                title = {
+                    Text(
+                        stringResource(R.string.map_title),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = NightLifeStyle.TextPrimary
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = NightLifeStyle.Surface,
+                    titleContentColor = NightLifeStyle.TextPrimary,
+                    actionIconContentColor = NightLifeStyle.TextSecondary
+                ),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings))
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.action_settings),
+                            tint = NightLifeStyle.TextSecondary
+                        )
                     }
                 }
             )
@@ -362,6 +380,7 @@ fun NightLifeMapScreen(
                 modifier = Modifier.fillMaxSize(),
                 cameraPositionState = cameraPositionState,
                 properties = MapProperties(isMyLocationEnabled = locationPermissionGranted),
+                uiSettings = MapUiSettings(zoomControlsEnabled = false),
                 onMapLoaded = { mapLoaded = true }
             ) {
                 if (hasCenteredOnUserLocation) {
@@ -379,6 +398,29 @@ fun NightLifeMapScreen(
                             isTopPopular = topPopularVenueIds.contains(venue.id),
                             markerRegistry = markerRegistry,
                             onOpenBarDetails = onOpenBarDetails
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 84.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MapZoomButton(label = "+") {
+                    coroutineScope.launch {
+                        cameraPositionState.animate(
+                            update = CameraUpdateFactory.zoomIn(),
+                            durationMs = 250
+                        )
+                    }
+                }
+                MapZoomButton(label = "-") {
+                    coroutineScope.launch {
+                        cameraPositionState.animate(
+                            update = CameraUpdateFactory.zoomOut(),
+                            durationMs = 250
                         )
                     }
                 }
@@ -496,6 +538,26 @@ fun NightLifeMapScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MapZoomButton(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(44.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = NightLifeStyle.Surface.copy(alpha = 0.94f),
+        shadowElevation = 6.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                color = NightLifeStyle.TextPrimary,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

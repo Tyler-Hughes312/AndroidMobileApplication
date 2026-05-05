@@ -79,6 +79,8 @@
     <string name="friends_feed_requested">Requested</string>
     <string name="friends_feed_no_users_found">No users found.</string>
     <string name="friends_feed_results_count">%1$d result%2$s</string>
+    <string name="friends_feed_recommended_title">Recommended friends</string>
+    <string name="friends_feed_recommended_subtitle">Find people to follow and add to your nightlife circle.</string>
     <string name="friends_feed_nearby_venue">a venue nearby</string>
     <string name="friends_feed_recent_check_ins">Recent check-ins</string>
     <string name="friends_feed_user_going_format">You are going to %1$s</string>

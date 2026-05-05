@@ -6,6 +6,7 @@ package com.yourapp
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -15,8 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
@@ -181,60 +185,76 @@ fun NightLifeFriendsFeedScreen(
             )
         )
 
-        Text(
-            text = stringResource(R.string.friends_feed_recent_check_ins),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = NightLifeStyle.TextPrimary
-        )
-        if (!yourTonightVenueName.isNullOrBlank()) {
-            Text(
-                text = stringResource(R.string.friends_feed_user_going_format, yourTonightVenueName ?: ""),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                fontSize = 13.sp,
-                color = NightLifeStyle.Accent
-            )
-        }
-        if (friendsGoing.isEmpty()) {
-            Text(
-                text = stringResource(R.string.friends_feed_no_checkins),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                fontSize = 13.sp,
-                color = NightLifeStyle.TextSecondary
-            )
-        } else {
-            val nearbyVenueLabel = stringResource(R.string.friends_feed_nearby_venue)
-            friendsGoing.take(8).forEach { item ->
-                val displayName = item.user.displayName ?: item.user.email.substringBefore("@")
-                val venueLabel = item.venueName.ifBlank { nearbyVenueLabel }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenBarDetails(item.venueId) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(
-                                R.string.friends_feed_friend_going_format,
-                                displayName,
-                                venueLabel
-                            ),
-                            color = NightLifeStyle.TextPrimary,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = timeAgoLabel(item.createdAt),
-                            color = Color.Gray,
-                            fontSize = 12.sp
-                        )
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text(
+                    text = stringResource(R.string.friends_feed_recent_check_ins),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NightLifeStyle.TextPrimary
+                )
+                if (!yourTonightVenueName.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(R.string.friends_feed_user_going_format, yourTonightVenueName ?: ""),
+                        modifier = Modifier.padding(top = 8.dp),
+                        fontSize = 13.sp,
+                        color = NightLifeStyle.Accent
+                    )
+                }
+                if (friendsGoing.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.friends_feed_no_checkins),
+                        modifier = Modifier.padding(top = 8.dp),
+                        fontSize = 13.sp,
+                        color = NightLifeStyle.TextSecondary
+                    )
+                } else {
+                    val nearbyVenueLabel = stringResource(R.string.friends_feed_nearby_venue)
+                    friendsGoing.take(8).forEach { item ->
+                        val displayName = item.user.displayName ?: item.user.email.substringBefore("@")
+                        val venueLabel = item.venueName.ifBlank { nearbyVenueLabel }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenBarDetails(item.venueId) }
+                                .padding(top = 10.dp)
+                                .background(NightLifeStyle.Surface, RoundedCornerShape(14.dp))
+                                .border(
+                                    width = 1.dp,
+                                    color = NightLifeStyle.MutedSurface,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.friends_feed_friend_going_format,
+                                        displayName,
+                                        venueLabel
+                                    ),
+                                    color = NightLifeStyle.TextPrimary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = timeAgoLabel(item.createdAt),
+                                    color = NightLifeStyle.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (pendingRequests.isNotEmpty()) {
             Text(
@@ -278,16 +298,30 @@ fun NightLifeFriendsFeedScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        Text(
-            text = stringResource(
-                R.string.friends_feed_results_count,
-                searchedUsers.size,
-                if (searchedUsers.size == 1) "" else "s"
-            ),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            fontSize = 12.sp,
-            color = NightLifeStyle.TextSecondary
-        )
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text(
+                text = stringResource(R.string.friends_feed_recommended_title),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = NightLifeStyle.TextPrimary
+            )
+            Text(
+                text = stringResource(R.string.friends_feed_recommended_subtitle),
+                modifier = Modifier.padding(top = 2.dp),
+                fontSize = 12.sp,
+                color = NightLifeStyle.TextSecondary
+            )
+            Text(
+                text = stringResource(
+                    R.string.friends_feed_results_count,
+                    searchedUsers.size,
+                    if (searchedUsers.size == 1) "" else "s"
+                ),
+                modifier = Modifier.padding(top = 8.dp),
+                fontSize = 12.sp,
+                color = NightLifeStyle.Cyan
+            )
+        }
 
         if (searchedUsers.isEmpty()) {
             Text(
