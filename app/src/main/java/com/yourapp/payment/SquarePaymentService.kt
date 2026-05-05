@@ -2,6 +2,7 @@ package com.yourapp.payment
 
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import com.yourapp.SquareBackendConfig
 
 data class SquareSellerOnboardingResult(
@@ -18,7 +19,7 @@ data class SquareBuyerPaymentResult(
 )
 
 class SquarePaymentService(
-    private val functions: FirebaseFunctions = FirebaseFunctions.getInstance()
+    private val functions: FirebaseFunctions = FirebaseFunctions.getInstance(SquareBackendConfig.FUNCTIONS_REGION)
 ) {
     suspend fun createSellerOnboardingLink(
         sellerUserId: String,
@@ -43,11 +44,7 @@ class SquarePaymentService(
             "amount" to amountDollars,
             "currency" to currency
         )
-        val task = functions
-            .getHttpsCallable(SquareBackendConfig.CREATE_CHECKOUT_FUNCTION)
-            .call(payload)
-        val data = Tasks.await(task).data as? Map<*, *>
-            ?: throw IllegalStateException(SquareBackendConfig.PAYMENT_AUTHORIZATION_ERROR_MESSAGE)
+        val data = fetchCheckoutCallableResult(payload)
         val paymentLinkId = data["paymentLinkId"] as? String
             ?: throw IllegalStateException(SquareBackendConfig.PAYMENT_AUTHORIZATION_ERROR_MESSAGE)
         val checkoutUrl = data["checkoutUrl"] as? String
@@ -58,5 +55,25 @@ class SquarePaymentService(
             checkoutUrl = checkoutUrl,
             orderId = data["orderId"] as? String
         )
+    }
+
+    private fun fetchCheckoutCallableResult(payload: Map<String, Any>): Map<*, *> {
+        return runCatching {
+            val task = functions
+                .getHttpsCallable(SquareBackendConfig.CREATE_CHECKOUT_FUNCTION)
+                .call(payload)
+            Tasks.await(task).data as? Map<*, *>
+        }.getOrElse { error ->
+            if (error is FirebaseFunctionsException && error.code == FirebaseFunctionsException.Code.NOT_FOUND) {
+                throw IllegalStateException(
+                    "Square checkout function not found. Deploy Cloud Functions and ensure region is ${SquareBackendConfig.FUNCTIONS_REGION}.",
+                    error
+                )
+            }
+            throw IllegalStateException(
+                SquareBackendConfig.PAYMENT_AUTHORIZATION_ERROR_MESSAGE,
+                error
+            )
+        } ?: throw IllegalStateException(SquareBackendConfig.PAYMENT_AUTHORIZATION_ERROR_MESSAGE)
     }
 }

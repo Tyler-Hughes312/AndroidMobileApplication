@@ -448,34 +448,41 @@ fun NightLifeStoreScreen(
                 }
             }
 
-            if (activeListings.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.store_no_tickets), color = NightLifeStyle.TextSecondary)
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(activeListings) { listing ->
-                        TicketListingCard(listing) {
-                            scope.launch {
-                                if (currentUserId.isNullOrBlank()) {
-                                    snackbarHostState.showSnackbar(signInToBuyTicketsMessage)
-                                    return@launch
-                                }
-                                runCatching {
-                                    val payment = withContext(Dispatchers.IO) {
-                                        paymentService.authorizeBuyerPayment(
-                                            listingId = listing.id,
-                                            buyerUserId = currentUserId,
-                                            amountDollars = listing.price
-                                        )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = true)
+            ) {
+                if (activeListings.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.store_no_tickets), color = NightLifeStyle.TextSecondary)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(activeListings) { listing ->
+                            TicketListingCard(listing) {
+                                scope.launch {
+                                    if (currentUserId.isNullOrBlank()) {
+                                        snackbarHostState.showSnackbar(signInToBuyTicketsMessage)
+                                        return@launch
                                     }
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(payment.checkoutUrl)))
-                                    snackbarHostState.showSnackbar(squarePaymentHeldMessageFormat.format(payment.status))
-                                }.onFailure {
-                                    snackbarHostState.showSnackbar(paymentFailedMessageFormat.format(it.message ?: unknownErrorMessage))
+                                    runCatching {
+                                        val payment = withContext(Dispatchers.IO) {
+                                            paymentService.authorizeBuyerPayment(
+                                                listingId = listing.id,
+                                                buyerUserId = currentUserId,
+                                                amountDollars = listing.price
+                                            )
+                                        }
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(payment.checkoutUrl)))
+                                        snackbarHostState.showSnackbar(squarePaymentHeldMessageFormat.format(payment.status))
+                                    }.onFailure {
+                                        snackbarHostState.showSnackbar(paymentFailedMessageFormat.format(it.message ?: unknownErrorMessage))
+                                    }
                                 }
                             }
                         }
@@ -618,14 +625,27 @@ private fun PostTicketListingPage(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.store_create_listing_title), fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        stringResource(R.string.store_create_listing_title),
+                        fontWeight = FontWeight.Bold,
+                        color = NightLifeStyle.TextPrimary
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        Icon(
+                            Icons.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = NightLifeStyle.TextSecondary
+                        )
                     }
                 },
                 actions = {
-                    TextButton(onClick = onBack) { Text(stringResource(R.string.action_cancel)) }
+                    TextButton(onClick = onBack) {
+                        Text(stringResource(R.string.action_cancel), color = NightLifeStyle.Cyan)
+                    }
                 }
             )
         }
@@ -635,12 +655,18 @@ private fun PostTicketListingPage(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(scrollState)
+                .background(NightLifeStyle.ScreenBackground)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Text(stringResource(R.string.store_sell_ticket_title), fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Color(0xFF1E293B))
+            Text(
+                stringResource(R.string.store_sell_ticket_title),
+                fontWeight = FontWeight.Bold,
+                fontSize = 24.sp,
+                color = NightLifeStyle.TextPrimary
+            )
             Text(
                 stringResource(R.string.store_listing_flow_description),
-                color = Color(0xFF64748B),
+                color = NightLifeStyle.TextSecondary,
                 fontSize = 13.sp
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -651,67 +677,89 @@ private fun PostTicketListingPage(
                     ListingStep.entries.size,
                     stringResource(currentStep.titleRes)
                 ),
-                color = Color(0xFF475569),
+                color = NightLifeStyle.TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
 
             Spacer(modifier = Modifier.height(12.dp))
             if (currentStep == ListingStep.EVENT) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(stringResource(R.string.store_event_details_section), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.store_event_details_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
                         OutlinedTextField(
                             value = eventName,
                             onValueChange = { eventName = it },
                             label = { Text(stringResource(R.string.store_event_name_label)) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         OutlinedTextField(
                             value = venue,
                             onValueChange = { venue = it },
                             label = { Text(stringResource(R.string.store_venue_label)) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         OutlinedTextField(
                             value = ticketSection,
                             onValueChange = { ticketSection = it },
                             label = { Text(stringResource(R.string.store_section_notes_label)) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                     }
                 }
             }
             if (currentStep == ListingStep.TICKET) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(stringResource(R.string.store_ticket_price_section), fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.store_ticket_type_format, TicketTypes.MOBILE_QR), color = Color(0xFF64748B), fontSize = 12.sp)
+                        Text(
+                            stringResource(R.string.store_ticket_price_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
+                        Text(
+                            stringResource(R.string.store_ticket_type_format, TicketTypes.MOBILE_QR),
+                            color = NightLifeStyle.TextSecondary,
+                            fontSize = 12.sp
+                        )
                         OutlinedTextField(
                             value = price,
                             onValueChange = { price = it },
                             label = { Text(stringResource(R.string.store_price_label)) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         OutlinedTextField(
                             value = qty,
                             onValueChange = { qty = it },
                             label = { Text(stringResource(R.string.store_quantity_label)) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                     }
                 }
             }
             if (currentStep == ListingStep.DELIVERY) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(stringResource(R.string.store_receiver_method_section), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.store_receiver_method_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
                         OutlinedTextField(
                             value = receiverMethod,
                             onValueChange = { receiverMethod = it },
                             label = { Text(stringResource(R.string.store_transfer_method_label)) },
                             supportingText = { Text(stringResource(R.string.store_transfer_method_example)) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         Button(
                             onClick = {
@@ -729,14 +777,19 @@ private fun PostTicketListingPage(
                 }
             }
             if (currentStep == ListingStep.PAYMENT) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC))) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.store_square_setup_section), fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
+                        Text(
+                            stringResource(R.string.store_square_setup_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
                         OutlinedTextField(
                             value = sellerSquareEmail,
                             onValueChange = { sellerSquareEmail = it },
                             label = { Text(stringResource(R.string.store_seller_payout_email_label)) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         Button(
                             onClick = {
@@ -765,26 +818,34 @@ private fun PostTicketListingPage(
                             Text(if (isConnectingSquare) stringResource(R.string.store_square_connecting) else stringResource(R.string.store_connect_square_account))
                         }
                         if (squareStatusText.isNotBlank()) {
-                            Text(squareStatusText, color = Color(0xFF475569), fontSize = 12.sp)
+                            Text(squareStatusText, color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                         }
                         if (squareOnboardingUrl.isNotBlank()) {
-                            Text(stringResource(R.string.store_onboarding_link_format, squareOnboardingUrl), color = Color(0xFF1D4ED8), fontSize = 12.sp)
+                            Text(
+                                stringResource(R.string.store_onboarding_link_format, squareOnboardingUrl),
+                                color = NightLifeStyle.Cyan,
+                                fontSize = 12.sp
+                            )
                         }
                     }
                 }
             }
             if (currentStep == ListingStep.REVIEW) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.store_review_listing_section), fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.store_review_event_format, eventName))
-                        Text(stringResource(R.string.store_review_venue_format, venue))
-                        Text(stringResource(R.string.store_review_price_format, price))
-                        Text(stringResource(R.string.store_review_quantity_format, qty))
-                        Text(stringResource(R.string.store_review_receiver_method_format, receiverMethod))
+                        Text(
+                            stringResource(R.string.store_review_listing_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
+                        Text(stringResource(R.string.store_review_event_format, eventName), color = NightLifeStyle.TextPrimary)
+                        Text(stringResource(R.string.store_review_venue_format, venue), color = NightLifeStyle.TextPrimary)
+                        Text(stringResource(R.string.store_review_price_format, price), color = NightLifeStyle.TextPrimary)
+                        Text(stringResource(R.string.store_review_quantity_format, qty), color = NightLifeStyle.TextPrimary)
+                        Text(stringResource(R.string.store_review_receiver_method_format, receiverMethod), color = NightLifeStyle.TextPrimary)
                         Text(
                             if (sellerSquareAccountId.isBlank()) stringResource(R.string.store_square_account_not_connected) else stringResource(R.string.store_square_account_format, sellerSquareAccountId),
-                            color = if (sellerSquareAccountId.isBlank()) Color(0xFFB91C1C) else Color(0xFF0F766E)
+                            color = if (sellerSquareAccountId.isBlank()) Color(0xFFEF4444) else NightLifeStyle.Success
                         )
                     }
                 }
@@ -846,6 +907,23 @@ private fun PostTicketListingPage(
         }
     }
 }
+
+@Composable
+private fun storeOutlinedFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = NightLifeStyle.ElevatedSurface,
+    unfocusedContainerColor = NightLifeStyle.ElevatedSurface,
+    disabledContainerColor = NightLifeStyle.ElevatedSurface,
+    focusedBorderColor = NightLifeStyle.Cyan,
+    unfocusedBorderColor = NightLifeStyle.MutedSurface,
+    focusedTextColor = NightLifeStyle.TextPrimary,
+    unfocusedTextColor = NightLifeStyle.TextPrimary,
+    focusedLabelColor = NightLifeStyle.Cyan,
+    unfocusedLabelColor = NightLifeStyle.TextSecondary,
+    focusedPlaceholderColor = NightLifeStyle.TextSecondary,
+    unfocusedPlaceholderColor = NightLifeStyle.TextSecondary,
+    focusedSupportingTextColor = NightLifeStyle.TextSecondary,
+    unfocusedSupportingTextColor = NightLifeStyle.TextSecondary
+)
 
 internal fun isPostTicketListingReady(
     eventName: String,
