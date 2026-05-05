@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.yourapp.database.NightlifeApplication
+import com.yourapp.MarketplaceReviewDefaults
 import com.yourapp.model.TicketListing
 import com.yourapp.model.TicketTypes
 import com.yourapp.model.VerificationStatuses.ACTIVE
@@ -54,39 +55,52 @@ class TicketViewModel(
         venue: String,
         price: Double,
         qtyAvailable: Int,
-        proofUrl: String
+        proofUrl: String,
+        onResult: (Result<Unit>) -> Unit = {}
     ) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val existing = ticketListingRepository.getAll()
-                val sameMarket = existing.filter {
-                    it.verificationStatus == ACTIVE &&
-                        it.ticketType == TicketTypes.MOBILE_QR &&
-                        it.eventName.equals(eventName, ignoreCase = true)
-                }
-                val baselineAverage = if (sameMarket.isEmpty()) existing.filter { it.verificationStatus == ACTIVE }.map { it.price }.average() else sameMarket.map { it.price }.average()
-                val hasReasonablePrice = if (baselineAverage.isNaN() || baselineAverage <= 0.0) {
-                    price in 5.0..2000.0
-                } else {
-                    price in (baselineAverage * 0.35)..(baselineAverage * 2.2)
-                }
-                val autoApproved = proofUrl.isNotBlank() && qtyAvailable in 1..8 && hasReasonablePrice
-                ticketListingRepository.add(
-                    TicketListing(
-                        sellerId = sellerId,
-                        eventName = eventName,
-                        venue = venue,
-                        price = price,
-                        qtyAvailable = qtyAvailable,
-                        createdAt = System.currentTimeMillis(),
-                        ticketType = TicketTypes.MOBILE_QR,
-                        verificationStatus = if (autoApproved) ACTIVE else PENDING_REVIEW,
-                        verificationProofUrl = proofUrl,
-                        verificationNotes = if (autoApproved) "Auto-verified by marketplace checks." else "Needs manual verification due to outlier checks."
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val existing = ticketListingRepository.getAll()
+                    val sameMarket = existing.filter {
+                        it.verificationStatus == ACTIVE &&
+                            it.ticketType == TicketTypes.MOBILE_QR &&
+                            it.eventName.equals(eventName, ignoreCase = true)
+                    }
+                    val baselineAverage = if (sameMarket.isEmpty()) existing.filter { it.verificationStatus == ACTIVE }.map { it.price }.average() else sameMarket.map { it.price }.average()
+                    val hasReasonablePrice = if (baselineAverage.isNaN() || baselineAverage <= 0.0) {
+                        price in MarketplaceReviewDefaults.MIN_AUTO_APPROVAL_PRICE..MarketplaceReviewDefaults.MAX_AUTO_APPROVAL_PRICE
+                    } else {
+                        price in (baselineAverage * MarketplaceReviewDefaults.MIN_MARKET_PRICE_MULTIPLIER)..
+                            (baselineAverage * MarketplaceReviewDefaults.MAX_MARKET_PRICE_MULTIPLIER)
+                    }
+                    val autoApproved = proofUrl.isNotBlank() && qtyAvailable in 1..8 && hasReasonablePrice
+                    ticketListingRepository.add(
+                        TicketListing(
+                            sellerId = sellerId,
+                            eventName = eventName,
+                            venue = venue,
+                            price = price,
+                            qtyAvailable = qtyAvailable,
+                            createdAt = System.currentTimeMillis(),
+                            ticketType = TicketTypes.MOBILE_QR,
+                            verificationStatus = if (autoApproved) ACTIVE else PENDING_REVIEW,
+                            verificationProofUrl = proofUrl,
+                            verificationNotes = if (autoApproved) {
+                                MarketplaceReviewDefaults.AUTO_VERIFIED_NOTE
+                            } else {
+                                MarketplaceReviewDefaults.MANUAL_REVIEW_NOTE
+                            }
+                        )
                     )
-                )
+                }
+                Unit
+            }.onSuccess {
+                refreshAll(sellerId)
+                onResult(Result.success(Unit))
+            }.onFailure { throwable ->
+                onResult(Result.failure(throwable))
             }
-            refreshAll(sellerId)
         }
     }
 
@@ -117,7 +131,10 @@ class TicketViewModel(
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 ticketListingRepository.markBuyerConfirmed(listingId)
-                ticketListingRepository.markPayoutReleased(listingId, payoutReference = "manual_release")
+                ticketListingRepository.markPayoutReleased(
+                    listingId,
+                    payoutReference = MarketplaceReviewDefaults.MANUAL_PAYOUT_RELEASE_REFERENCE
+                )
             }
             refreshAll(currentUserId)
         }
@@ -127,8 +144,8 @@ class TicketViewModel(
 class TicketViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        val app = application as? NightlifeApplication
+        val nightlifeApplication = application as? NightlifeApplication
             ?: throw IllegalArgumentException("Application must be NightlifeApplication")
-        return TicketViewModel(app.ticketListingRepository) as T
+        return TicketViewModel(nightlifeApplication.ticketListingRepository) as T
     }
 }

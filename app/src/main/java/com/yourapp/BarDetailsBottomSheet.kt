@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import com.yourapp.ui.theme.NightLifeStyle
 import java.net.URL
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,20 +64,20 @@ fun BarDetailsBottomSheet(
 ) {
     val context = LocalContext.current
     val appData = LocalAppData.current
-    val app = context.applicationContext as? NightlifeApplication
+    val nightlifeApplication = context.applicationContext as? NightlifeApplication
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val goingUserIds by produceState(initialValue = emptyList<String>(), venue.id, refreshKey) {
         value = withContext(Dispatchers.IO) {
-            val going = app?.goingRepository?.getCurrentNightByVenueId(venue.id).orEmpty()
-            going.map { it.userId }
+            val currentVenueGoings = nightlifeApplication?.goingRepository?.getCurrentNightByVenueId(venue.id).orEmpty()
+            currentVenueGoings.map { it.userId }
         }
     }
 
     val venuePhotos by produceState(initialValue = emptyList<Photo>(), venue.id) {
         value = withContext(Dispatchers.IO) {
-            val links = app?.venuePhotoRepository?.getByVenueId(venue.id).orEmpty()
-            links.mapNotNull { link -> app?.photoRepository?.getById(link.photoId) }
+            val venuePhotoLinks = nightlifeApplication?.venuePhotoRepository?.getByVenueId(venue.id).orEmpty()
+            venuePhotoLinks.mapNotNull { photoLink -> nightlifeApplication?.photoRepository?.getById(photoLink.photoId) }
         }
     }
     val taggedPosts by produceState(
@@ -81,7 +85,7 @@ fun BarDetailsBottomSheet(
         venue.id
     ) {
         value = withContext(Dispatchers.IO) {
-            app?.profilePostRepository?.getPostsWithCoverByTaggedVenueId(venue.id).orEmpty()
+            nightlifeApplication?.profilePostRepository?.getPostsWithCoverByTaggedVenueId(venue.id).orEmpty()
         }
     }
 
@@ -93,7 +97,8 @@ fun BarDetailsBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = NightLifeStyle.Surface
     ) {
         Column(
             modifier = Modifier
@@ -107,48 +112,52 @@ fun BarDetailsBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(text = venue.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text(text = venue.name, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = NightLifeStyle.TextPrimary)
                     Text(
                         text = "${venue.type} • ${venue.address ?: "Address unavailable"}",
-                        color = Color.Gray,
+                        color = NightLifeStyle.TextSecondary,
                         fontSize = 13.sp
                     )
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close")
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close), tint = NightLifeStyle.TextPrimary)
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatChip(label = "Total going", value = goingUserIds.distinct().size.toString())
-                StatChip(label = "Friends going", value = friendsGoing.size.toString())
+                StatChip(label = stringResource(R.string.bar_details_total_going), value = goingUserIds.distinct().size.toString())
+                StatChip(label = stringResource(R.string.bar_details_friends_going), value = friendsGoing.size.toString())
+                StatChip(
+                    label = "Google rating",
+                    value = venue.rating?.let { String.format("%.1f", it) } ?: "N/A"
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Friends going", style = MaterialTheme.typography.titleMedium)
+            Text(text = stringResource(R.string.bar_details_friends_going), style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
             if (friendsGoing.isEmpty()) {
-                Text("No friends from your network are marked going yet.", color = Color.Gray, fontSize = 13.sp)
+                Text(stringResource(R.string.bar_details_no_friends_going), color = NightLifeStyle.TextSecondary, fontSize = 13.sp)
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(friendsGoing) { name ->
                         Box(
                             modifier = Modifier
-                                .background(Color(0xFFEDE9FE), RoundedCornerShape(999.dp))
+                                .background(NightLifeStyle.MutedSurface, RoundedCornerShape(999.dp))
                                 .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
-                            Text(name, color = Color(0xFF5B21B6), fontSize = 13.sp)
+                            Text(name, color = NightLifeStyle.CyanSoft, fontSize = 13.sp)
                         }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Photos", style = MaterialTheme.typography.titleMedium)
+            Text(text = "Photos", style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
             if (venuePhotos.isEmpty()) {
-                Text("No photos yet.", color = Color.Gray, fontSize = 13.sp)
+                Text(stringResource(R.string.bar_details_no_photos), color = NightLifeStyle.TextSecondary, fontSize = 13.sp)
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(venuePhotos, key = { it.id }) { photo ->
@@ -156,17 +165,17 @@ fun BarDetailsBottomSheet(
                             source = photo.thumbnailUrl ?: photo.url,
                             modifier = Modifier
                                 .size(width = 140.dp, height = 100.dp)
-                                .background(Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                .background(NightLifeStyle.MutedSurface, RoundedCornerShape(10.dp))
                         )
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Tagged posts", style = MaterialTheme.typography.titleMedium)
+            Text(text = "Tagged posts", style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
             if (venueTaggedPosts.isEmpty()) {
-                Text("No posts tagged at this venue yet.", color = Color.Gray, fontSize = 13.sp)
+                Text(stringResource(R.string.bar_details_no_tagged_posts), color = NightLifeStyle.TextSecondary, fontSize = 13.sp)
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(venueTaggedPosts, key = { it.post.id }) { taggedPost ->
@@ -176,13 +185,13 @@ fun BarDetailsBottomSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(110.dp)
-                                    .background(Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                    .background(NightLifeStyle.MutedSurface, RoundedCornerShape(10.dp))
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = taggedPost.post.caption?.takeIf { it.isNotBlank() } ?: "Tagged at ${venue.name}",
                                 fontSize = 12.sp,
-                                color = Color(0xFF334155),
+                                color = NightLifeStyle.TextSecondary,
                                 maxLines = 2
                             )
                         }
@@ -191,21 +200,40 @@ fun BarDetailsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Reviews", style = MaterialTheme.typography.titleMedium)
+            Text(text = "Rating", style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
-            ReviewCard(
-                author = "System",
-                rating = 0,
-                body = "No reviews yet. Be the first to leave one."
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "Google Places",
+                        fontWeight = FontWeight.SemiBold,
+                        color = NightLifeStyle.TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = venue.rating?.let { String.format("%.1f / 5.0", it) } ?: "No Google rating available",
+                        color = NightLifeStyle.TextSecondary,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "Ratings count: ${venue.userRatingCount ?: 0}",
+                        color = NightLifeStyle.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
 
             if (matchingTickets.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(18.dp))
                 Button(
                     onClick = onOpenTickets,
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("View tickets (${matchingTickets.size})")
+                    Text(stringResource(R.string.bar_details_view_tickets, matchingTickets.size))
                 }
             }
 
@@ -213,16 +241,18 @@ fun BarDetailsBottomSheet(
             if (alreadyCheckedIn) {
                 Button(
                     onClick = { onCheckOut(venue) },
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.AccentDeep),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Check out")
+                    Text(stringResource(R.string.bar_details_check_out))
                 }
             } else {
                 Button(
                     onClick = { onCheckIn(venue) },
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Check in")
+                    Text(stringResource(R.string.bar_details_check_in))
                 }
             }
         }
@@ -231,21 +261,10 @@ fun BarDetailsBottomSheet(
 
 @Composable
 private fun StatChip(label: String, value: String) {
-    Card {
+    Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(value, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
-            Text(label, color = Color.Gray, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-private fun ReviewCard(author: String, rating: Int, body: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text("$author • $rating/5", fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(body, color = Color(0xFF475569), fontSize = 13.sp)
+            Text(value, fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
+            Text(label, color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
         }
     }
 }
@@ -263,13 +282,13 @@ private fun VenuePhotoPreview(
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
-            contentDescription = "Venue photo",
+            contentDescription = stringResource(R.string.bar_details_venue_photo_content_description),
             modifier = modifier,
             contentScale = ContentScale.Crop
         )
     } else {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text("No photo", color = Color(0xFF64748B), fontSize = 12.sp)
+            Text(stringResource(R.string.bar_details_no_photo), color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
         }
     }
 }

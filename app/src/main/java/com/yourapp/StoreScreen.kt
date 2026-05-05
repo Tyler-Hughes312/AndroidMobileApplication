@@ -1,7 +1,9 @@
 package com.yourapp
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -40,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -48,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,10 +74,13 @@ import com.yourapp.model.Ticket
 import com.yourapp.model.TicketListing
 import com.yourapp.model.TicketTypes
 import com.yourapp.model.VerificationStatuses
-import com.yourapp.payment.SquarePaymentService
+import com.yourapp.payment.StripePaymentService
 import com.yourapp.ui.theme.NightLifeStyle
 import com.yourapp.viewmodel.TicketViewModel
 import com.yourapp.viewmodel.TicketViewModelFactory
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,18 +101,29 @@ fun NightLifeStoreScreen(
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: TicketViewModel = viewModel(factory = TicketViewModelFactory(app))
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val androidApplication = context.applicationContext as Application
+    val viewModel: TicketViewModel = viewModel(factory = TicketViewModelFactory(androidApplication))
     val activeListings by viewModel.activeListings.collectAsState(initial = emptyList())
     val myListings by viewModel.myListings.collectAsState(initial = emptyList())
     val myPurchases by viewModel.myPurchases.collectAsState(initial = emptyList())
     val marketAveragePrice by viewModel.marketAveragePrice.collectAsState(initial = 0.0)
     val appData = LocalAppData.current
     val isReviewer = appData.currentUser?.userType == "admin"
+    val signInToPostTicketsMessage = stringResource(R.string.store_sign_in_post_tickets)
+    val signInToBuyTicketsMessage = stringResource(R.string.store_sign_in_buy_tickets)
+    val stripePaymentHeldMessageFormat = stringResource(R.string.store_stripe_payment_held_format)
+    val stripePayoutReleasedMessageFormat = stringResource(R.string.store_stripe_payout_released_format)
+    val paymentFailedMessageFormat = stringResource(R.string.store_payment_failed_format)
+    val unknownErrorMessage = stringResource(R.string.store_unknown_error)
+    val submitFailedMessageFormat = stringResource(R.string.store_submit_failed_format)
+    val reviewerDefaultId = stringResource(R.string.store_reviewer_default_id)
+    val rejectedByReviewerNote = stringResource(R.string.store_rejected_by_reviewer)
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val paymentService = remember { SquarePaymentService() }
+    val paymentService = remember { StripePaymentService() }
     var showPostPage by remember { mutableStateOf(false) }
     var rejectNotes by remember { mutableStateOf("") }
 
@@ -112,26 +131,38 @@ fun NightLifeStoreScreen(
         viewModel.refreshAll(currentUserId)
     }
 
+    DisposableEffect(lifecycleOwner, currentUserId) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshAll(currentUserId)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Marketplace", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.store_marketplace_title), fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     TextButton(
                         onClick = {
                             if (currentUserId.isNullOrBlank()) {
-                                scope.launch { snackbarHostState.showSnackbar("Sign in to post tickets.") }
+                                scope.launch { snackbarHostState.showSnackbar(signInToPostTicketsMessage) }
                             } else {
                                 showPostPage = true
                             }
                         }
                     ) {
-                        Text("Post Ticket")
+                        Text(stringResource(R.string.store_post_ticket), color = NightLifeStyle.Cyan)
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings), tint = NightLifeStyle.TextSecondary)
                     }
                 }
             )
@@ -144,19 +175,19 @@ fun NightLifeStoreScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onNavigateToHome) {
-                        Icon(Icons.Filled.Home, "Home", tint = if (currentPage == 0) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
+                        Icon(Icons.Filled.Home, stringResource(R.string.nav_home), tint = if (currentPage == 0) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToChats) {
-                        Icon(Icons.Filled.Email, "Chats", tint = if (currentPage == 1) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
+                        Icon(Icons.Filled.Email, stringResource(R.string.nav_chats), tint = if (currentPage == 1) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToMap) {
-                        Icon(Icons.Filled.Place, "Map", tint = if (currentPage == 2) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
+                        Icon(Icons.Filled.Place, stringResource(R.string.nav_map), tint = if (currentPage == 2) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToStore) {
-                        Icon(Icons.Filled.ShoppingCart, "Store", tint = if (currentPage == 3) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
+                        Icon(Icons.Filled.ShoppingCart, stringResource(R.string.nav_store), tint = if (currentPage == 3) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToProfile) {
-                        Icon(Icons.Filled.Person, "Profile", tint = if (currentPage == 4) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
+                        Icon(Icons.Filled.Person, stringResource(R.string.nav_profile), tint = if (currentPage == 4) NightLifeStyle.Accent else NightLifeStyle.NavInactive)
                     }
                 }
             }
@@ -171,34 +202,35 @@ fun NightLifeStoreScreen(
             if (!currentUserId.isNullOrBlank()) {
                 Button(
                     onClick = { showPostPage = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    Text("Post Ticket")
+                    Text(stringResource(R.string.store_post_ticket))
                 }
             }
 
             Text(
-                text = "Available Tickets",
+                text = stringResource(R.string.store_available_tickets_title),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(16.dp),
-                color = Color(0xFF1E293B)
+                color = NightLifeStyle.TextPrimary
             )
             if (activeListings.isNotEmpty()) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Marketplace Average", fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
+                        Text(stringResource(R.string.store_marketplace_average), fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                         Text(
-                            "$${String.format("%.2f", marketAveragePrice)} average ticket",
+                            stringResource(R.string.store_marketplace_average_format, marketAveragePrice),
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF7C3AED)
+                            color = NightLifeStyle.Cyan
                         )
                     }
                 }
@@ -213,28 +245,28 @@ fun NightLifeStoreScreen(
                     .filter { it.payoutStatus == PayoutStatuses.RELEASED }
                     .sumOf { it.price * it.qtyAvailable }
                 Text(
-                    text = "My Listings",
+                    text = stringResource(R.string.store_my_listings_title),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Color(0xFF334155)
+                    color = NightLifeStyle.TextPrimary
                 )
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Escrow Funds", fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
+                        Text(stringResource(R.string.store_escrow_funds), fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                         Text(
-                            "Held: $${String.format("%.2f", escrowHeldTotal)}",
-                            color = Color(0xFF7C3AED),
+                            stringResource(R.string.store_held_funds_format, escrowHeldTotal),
+                            color = NightLifeStyle.Cyan,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "Released: $${String.format("%.2f", escrowReleasedTotal)}",
-                            color = Color(0xFF0F766E),
+                            stringResource(R.string.store_released_funds_format, escrowReleasedTotal),
+                            color = NightLifeStyle.Success,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -247,19 +279,19 @@ fun NightLifeStoreScreen(
                     items(myListings) { listing ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                            colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(listing.eventName, fontWeight = FontWeight.SemiBold)
+                                Text(listing.eventName, fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                                 Text(
-                                    "Verification: ${listing.verificationStatus}",
+                                    stringResource(R.string.store_verification_format, listing.verificationStatus),
                                     fontSize = 12.sp,
-                                    color = Color(0xFF64748B)
+                                    color = NightLifeStyle.TextSecondary
                                 )
                                 Text(
-                                    "Payout: ${listing.payoutStatus}",
+                                    stringResource(R.string.store_payout_format, listing.payoutStatus),
                                     fontSize = 12.sp,
-                                    color = Color(0xFF64748B)
+                                    color = NightLifeStyle.TextSecondary
                                 )
                             }
                         }
@@ -270,11 +302,11 @@ fun NightLifeStoreScreen(
 
             if (myPurchases.isNotEmpty() && !currentUserId.isNullOrBlank()) {
                 Text(
-                    text = "My Purchases",
+                    text = stringResource(R.string.store_my_purchases_title),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Color(0xFF334155)
+                    color = NightLifeStyle.TextPrimary
                 )
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 220.dp),
@@ -285,19 +317,41 @@ fun NightLifeStoreScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                            colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(listing.eventName, fontWeight = FontWeight.SemiBold)
+                                Text(listing.eventName, fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                                 Text(
-                                    "Payment: ${listing.paymentStatus}",
+                                    stringResource(R.string.store_payment_format, listing.paymentStatus),
                                     fontSize = 12.sp,
-                                    color = Color(0xFF64748B)
+                                    color = NightLifeStyle.TextSecondary
                                 )
                                 if (listing.payoutStatus == PayoutStatuses.HELD && listing.buyerConfirmedAt == null) {
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Button(onClick = { viewModel.confirmReceived(listing.id, currentUserId) }) {
-                                        Text("Confirm Received Ticket")
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching {
+                                                    withContext(Dispatchers.IO) {
+                                                        paymentService.releaseSellerPayout(
+                                                            listingId = listing.id,
+                                                            buyerUserId = currentUserId
+                                                        )
+                                                    }
+                                                }.onSuccess { payout ->
+                                                    viewModel.refreshAll(currentUserId)
+                                                    snackbarHostState.showSnackbar(
+                                                        stripePayoutReleasedMessageFormat.format(payout.status)
+                                                    )
+                                                }.onFailure {
+                                                    snackbarHostState.showSnackbar(
+                                                        paymentFailedMessageFormat.format(it.message ?: unknownErrorMessage)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.store_confirm_received_ticket))
                                     }
                                 }
                             }
@@ -309,11 +363,11 @@ fun NightLifeStoreScreen(
 
             if (myTickets.isNotEmpty() && !currentUserId.isNullOrBlank()) {
                 Text(
-                    text = "My Tickets",
+                    text = stringResource(R.string.store_my_tickets_title),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Color(0xFF334155)
+                    color = NightLifeStyle.TextPrimary
                 )
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 180.dp),
@@ -324,7 +378,7 @@ fun NightLifeStoreScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                            colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -335,20 +389,20 @@ fun NightLifeStoreScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = ticket.eventName ?: "Event ticket",
+                                        text = ticket.eventName ?: stringResource(R.string.store_event_ticket_fallback),
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF1E293B)
+                                        color = NightLifeStyle.TextPrimary
                                     )
                                     Text(
-                                        text = ticket.venue ?: "Unknown venue",
+                                        text = ticket.venue ?: stringResource(R.string.store_unknown_venue),
                                         fontSize = 12.sp,
-                                        color = Color(0xFF64748B)
+                                        color = NightLifeStyle.TextSecondary
                                     )
                                 }
                                 Text(
                                     text = "x${ticket.qty}",
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF7C3AED)
+                                    color = NightLifeStyle.Cyan
                                 )
                             }
                         }
@@ -362,11 +416,11 @@ fun NightLifeStoreScreen(
                     activeListings.filter { it.verificationStatus == VerificationStatuses.PENDING_REVIEW }
                 if (pending.isNotEmpty()) {
                     Text(
-                        text = "Pending Review",
+                    text = stringResource(R.string.store_pending_review_title),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        color = Color(0xFF334155)
+                        color = NightLifeStyle.TextPrimary
                     )
                     LazyColumn(
                         modifier = Modifier.heightIn(max = 220.dp),
@@ -374,37 +428,40 @@ fun NightLifeStoreScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(pending.distinctBy { it.id }) { listing ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
+                            ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(listing.eventName, fontWeight = FontWeight.SemiBold)
+                                    Text(listing.eventName, fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                                     Text(
-                                        listing.verificationProofUrl ?: "No proof URL",
+                                        listing.verificationProofUrl ?: stringResource(R.string.store_no_proof_url),
                                         fontSize = 12.sp,
-                                        color = Color(0xFF64748B)
+                                        color = NightLifeStyle.TextSecondary
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = {
                                             viewModel.approveListing(
                                                 listing.id,
-                                                appData.currentUser?.id?.toString() ?: "reviewer",
+                                                appData.currentUser?.id?.toString() ?: reviewerDefaultId,
                                                 currentUserId
                                             )
-                                        }) { Text("Approve") }
+                                        }) { Text(stringResource(R.string.action_approve)) }
                                         Button(onClick = {
-                                            val notes = rejectNotes.ifBlank { "Rejected by reviewer" }
+                                            val notes = rejectNotes.ifBlank { rejectedByReviewerNote }
                                             viewModel.rejectListing(
                                                 listing.id,
-                                                appData.currentUser?.id?.toString() ?: "reviewer",
+                                                appData.currentUser?.id?.toString() ?: reviewerDefaultId,
                                                 notes,
                                                 currentUserId
                                             )
                                             rejectNotes = ""
-                                        }) { Text("Reject") }
+                                        }) { Text(stringResource(R.string.store_reject)) }
                                     }
                                     OutlinedTextField(
                                         value = rejectNotes,
                                         onValueChange = { rejectNotes = it },
-                                        label = { Text("Rejection note") },
+                                        label = { Text(stringResource(R.string.store_rejection_note_label)) },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
@@ -414,39 +471,41 @@ fun NightLifeStoreScreen(
                 }
             }
 
-            if (activeListings.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No tickets available right now.", color = Color.Gray)
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(activeListings) { listing ->
-                        TicketListingCard(listing) {
-                            scope.launch {
-                                if (currentUserId.isNullOrBlank()) {
-                                    snackbarHostState.showSnackbar("Sign in to buy tickets.")
-                                    return@launch
-                                }
-                                runCatching {
-                                    val payment = withContext(Dispatchers.IO) {
-                                        paymentService.authorizeBuyerPayment(
-                                            listingId = listing.id,
-                                            buyerUserId = currentUserId,
-                                            amountDollars = listing.price
-                                        )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = true)
+            ) {
+                if (activeListings.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.store_no_tickets), color = NightLifeStyle.TextSecondary)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(activeListings) { listing ->
+                            TicketListingCard(listing) {
+                                scope.launch {
+                                    if (currentUserId.isNullOrBlank()) {
+                                        snackbarHostState.showSnackbar(signInToBuyTicketsMessage)
+                                        return@launch
                                     }
-                                    viewModel.markPaidHeld(
-                                        listing.id,
-                                        currentUserId,
-                                        payment.paymentId,
-                                        chargeId = null
-                                    )
-                                    snackbarHostState.showSnackbar("Square payment ${payment.status}. Funds held in escrow.")
-                                }.onFailure {
-                                    snackbarHostState.showSnackbar("Payment failed: ${it.message ?: "unknown error"}")
+                                    runCatching {
+                                        val payment = withContext(Dispatchers.IO) {
+                                            paymentService.authorizeBuyerPayment(
+                                                listingId = listing.id,
+                                                buyerUserId = currentUserId,
+                                                amountDollars = listing.price
+                                            )
+                                        }
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(payment.checkoutUrl)))
+                                        snackbarHostState.showSnackbar(stripePaymentHeldMessageFormat.format(payment.status))
+                                    }.onFailure {
+                                        snackbarHostState.showSnackbar(paymentFailedMessageFormat.format(it.message ?: unknownErrorMessage))
+                                    }
                                 }
                             }
                         }
@@ -468,8 +527,17 @@ fun NightLifeStoreScreen(
                     price = price,
                     qtyAvailable = qty,
                     proofUrl = proofUri
-                )
-                showPostPage = false
+                ) { result ->
+                    result.onSuccess {
+                        showPostPage = false
+                    }.onFailure { throwable ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                submitFailedMessageFormat.format(throwable.message ?: unknownErrorMessage)
+                            )
+                        }
+                    }
+                }
             }
         )
     }
@@ -480,7 +548,7 @@ fun TicketListingCard(listing: TicketListing, onBuyClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
@@ -495,48 +563,48 @@ fun TicketListingCard(listing: TicketListing, onBuyClick: () -> Unit) {
                     text = listing.eventName,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E293B)
+                    color = NightLifeStyle.TextPrimary
                 )
                 Text(
-                    text = listing.venue ?: "Unknown Venue",
+                    text = listing.venue ?: stringResource(R.string.store_unknown_venue),
                     fontSize = 14.sp,
-                    color = Color(0xFF64748B)
+                    color = NightLifeStyle.TextSecondary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "${listing.qtyAvailable} left",
+                    text = stringResource(R.string.store_quantity_left_format, listing.qtyAvailable),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF7C3AED)
+                    color = NightLifeStyle.Cyan
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = "$${String.format("%.2f", listing.price)}",
+                    text = stringResource(R.string.store_price_amount_format, listing.price),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF0F172A)
+                    color = NightLifeStyle.TextPrimary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = onBuyClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C3AED)),
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    Text("Buy", fontSize = 14.sp)
+                    Text(stringResource(R.string.action_buy), fontSize = 14.sp)
                 }
             }
         }
     }
 }
 
-private enum class ListingStep(val title: String) {
-    EVENT("Event"),
-    TICKET("Ticket"),
-    DELIVERY("Delivery"),
-    PAYMENT("Payment"),
-    REVIEW("Review")
+private enum class ListingStep(@StringRes val titleRes: Int) {
+    EVENT(R.string.store_step_event),
+    TICKET(R.string.store_step_ticket),
+    DELIVERY(R.string.store_step_delivery),
+    PAYMENT(R.string.store_step_payment),
+    REVIEW(R.string.store_step_review)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -551,17 +619,27 @@ private fun PostTicketListingPage(
     var ticketSection by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("1") }
-    var receiverMethod by remember { mutableStateOf("Mobile transfer") }
-    var sellerSquareEmail by remember { mutableStateOf("") }
-    var sellerSquareAccountId by remember { mutableStateOf("") }
-    var squareOnboardingUrl by remember { mutableStateOf("") }
-    var squareStatusText by remember { mutableStateOf("") }
-    var isConnectingSquare by remember { mutableStateOf(false) }
+    var receiverMethod by remember { mutableStateOf("") }
+    var sellerStripeEmail by remember { mutableStateOf("") }
+    var sellerStripeAccountId by remember { mutableStateOf("") }
+    var stripeOnboardingUrl by remember { mutableStateOf("") }
+    var stripeStatusText by remember { mutableStateOf("") }
+    var isConnectingStripe by remember { mutableStateOf(false) }
     var currentStep by remember { mutableStateOf(ListingStep.EVENT) }
     var proofUri by remember { mutableStateOf<Uri?>(null) }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val squarePaymentService = remember { SquarePaymentService() }
+    val context = LocalContext.current
+    val stripePaymentService = remember { StripePaymentService() }
+    val unknownErrorMessage = stringResource(R.string.store_unknown_error)
+    val defaultReceiverMethod = stringResource(R.string.store_default_receiver_method)
+    val stripeAccountLinkedMessageFormat = stringResource(R.string.store_stripe_account_linked_format)
+    val stripeConnectFailedMessageFormat = stringResource(R.string.store_stripe_connect_failed_format)
+    LaunchedEffect(defaultReceiverMethod) {
+        if (receiverMethod.isBlank()) {
+            receiverMethod = defaultReceiverMethod
+        }
+    }
     val proofLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -571,14 +649,27 @@ private fun PostTicketListingPage(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Create Listing", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        stringResource(R.string.store_create_listing_title),
+                        fontWeight = FontWeight.Bold,
+                        color = NightLifeStyle.TextPrimary
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = NightLifeStyle.TextSecondary
+                        )
                     }
                 },
                 actions = {
-                    TextButton(onClick = onBack) { Text("Cancel") }
+                    TextButton(onClick = onBack) {
+                        Text(stringResource(R.string.action_cancel), color = NightLifeStyle.Cyan)
+                    }
                 }
             )
         }
@@ -588,78 +679,111 @@ private fun PostTicketListingPage(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(scrollState)
+                .background(NightLifeStyle.ScreenBackground)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Text("Sell your ticket", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Color(0xFF1E293B))
             Text(
-                "Ticketmaster-style listing flow with delivery and payout details.",
-                color = Color(0xFF64748B),
+                stringResource(R.string.store_sell_ticket_title),
+                fontWeight = FontWeight.Bold,
+                fontSize = 24.sp,
+                color = NightLifeStyle.TextPrimary
+            )
+            Text(
+                stringResource(R.string.store_listing_flow_description),
+                color = NightLifeStyle.TextSecondary,
                 fontSize = 13.sp
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                "Step ${currentStep.ordinal + 1} of ${ListingStep.entries.size}: ${currentStep.title}",
-                color = Color(0xFF475569),
+                stringResource(
+                    R.string.store_step_format,
+                    currentStep.ordinal + 1,
+                    ListingStep.entries.size,
+                    stringResource(currentStep.titleRes)
+                ),
+                color = NightLifeStyle.TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
 
             Spacer(modifier = Modifier.height(12.dp))
             if (currentStep == ListingStep.EVENT) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Event details", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.store_event_details_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
                         OutlinedTextField(
                             value = eventName,
                             onValueChange = { eventName = it },
-                            label = { Text("Event name") },
-                            modifier = Modifier.fillMaxWidth()
+                            label = { Text(stringResource(R.string.store_event_name_label)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         OutlinedTextField(
                             value = venue,
                             onValueChange = { venue = it },
-                            label = { Text("Venue") },
-                            modifier = Modifier.fillMaxWidth()
+                            label = { Text(stringResource(R.string.store_venue_label)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         OutlinedTextField(
                             value = ticketSection,
                             onValueChange = { ticketSection = it },
-                            label = { Text("Section / row / notes (optional)") },
-                            modifier = Modifier.fillMaxWidth()
+                            label = { Text(stringResource(R.string.store_section_notes_label)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                     }
                 }
             }
             if (currentStep == ListingStep.TICKET) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Ticket & price", fontWeight = FontWeight.SemiBold)
-                        Text("Ticket type: ${TicketTypes.MOBILE_QR}", color = Color(0xFF64748B), fontSize = 12.sp)
+                        Text(
+                            stringResource(R.string.store_ticket_price_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
+                        Text(
+                            stringResource(R.string.store_ticket_type_format, TicketTypes.MOBILE_QR),
+                            color = NightLifeStyle.TextSecondary,
+                            fontSize = 12.sp
+                        )
                         OutlinedTextField(
                             value = price,
                             onValueChange = { price = it },
-                            label = { Text("Price (USD)") },
-                            modifier = Modifier.fillMaxWidth()
+                            label = { Text(stringResource(R.string.store_price_label)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         OutlinedTextField(
                             value = qty,
                             onValueChange = { qty = it },
-                            label = { Text("Quantity") },
-                            modifier = Modifier.fillMaxWidth()
+                            label = { Text(stringResource(R.string.store_quantity_label)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                     }
                 }
             }
             if (currentStep == ListingStep.DELIVERY) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Receiver method", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.store_receiver_method_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
                         OutlinedTextField(
                             value = receiverMethod,
                             onValueChange = { receiverMethod = it },
-                            label = { Text("Transfer method for buyer") },
-                            supportingText = { Text("Example: Ticketmaster transfer, QR handoff, email transfer") },
-                            modifier = Modifier.fillMaxWidth()
+                            label = { Text(stringResource(R.string.store_transfer_method_label)) },
+                            supportingText = { Text(stringResource(R.string.store_transfer_method_example)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         Button(
                             onClick = {
@@ -671,68 +795,82 @@ private fun PostTicketListingPage(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (proofUri == null) "Upload Ticket Proof" else "Proof Selected")
+                            Text(if (proofUri == null) stringResource(R.string.store_upload_ticket_proof) else stringResource(R.string.store_proof_selected))
                         }
                     }
                 }
             }
             if (currentStep == ListingStep.PAYMENT) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC))) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Square seller setup", fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
+                        Text(
+                            stringResource(R.string.store_stripe_setup_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
                         OutlinedTextField(
-                            value = sellerSquareEmail,
-                            onValueChange = { sellerSquareEmail = it },
-                            label = { Text("Seller payout email") },
-                            modifier = Modifier.fillMaxWidth()
+                            value = sellerStripeEmail,
+                            onValueChange = { sellerStripeEmail = it },
+                            label = { Text(stringResource(R.string.store_seller_payout_email_label)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = storeOutlinedFieldColors()
                         )
                         Button(
                             onClick = {
                                 scope.launch {
-                                    isConnectingSquare = true
+                                    isConnectingStripe = true
                                     runCatching {
                                         withContext(Dispatchers.IO) {
-                                            squarePaymentService.createSellerOnboardingLink(
+                                            stripePaymentService.createSellerOnboardingLink(
                                                 sellerUserId = sellerUserId,
-                                                sellerEmail = sellerSquareEmail.trim()
+                                                sellerEmail = sellerStripeEmail.trim()
                                             )
                                         }
                                     }.onSuccess { result ->
-                                        sellerSquareAccountId = result.sellerAccountId
-                                        squareOnboardingUrl = result.onboardingUrl
-                                        squareStatusText = "Square account linked: ${result.status}"
+                                        sellerStripeAccountId = result.sellerAccountId
+                                        stripeOnboardingUrl = result.onboardingUrl
+                                        stripeStatusText = stripeAccountLinkedMessageFormat.format(result.status)
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.onboardingUrl)))
                                     }.onFailure {
-                                        squareStatusText = "Could not connect Square: ${it.message ?: "unknown error"}"
+                                        stripeStatusText = stripeConnectFailedMessageFormat.format(it.message ?: unknownErrorMessage)
                                     }
-                                    isConnectingSquare = false
+                                    isConnectingStripe = false
                                 }
                             },
-                            enabled = sellerSquareEmail.isNotBlank() && !isConnectingSquare,
+                            enabled = sellerStripeEmail.isNotBlank() && !isConnectingStripe,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (isConnectingSquare) "Connecting Square..." else "Connect Square account")
+                            Text(if (isConnectingStripe) stringResource(R.string.store_stripe_connecting) else stringResource(R.string.store_connect_stripe_account))
                         }
-                        if (squareStatusText.isNotBlank()) {
-                            Text(squareStatusText, color = Color(0xFF475569), fontSize = 12.sp)
+                        if (stripeStatusText.isNotBlank()) {
+                            Text(stripeStatusText, color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                         }
-                        if (squareOnboardingUrl.isNotBlank()) {
-                            Text("Onboarding link: $squareOnboardingUrl", color = Color(0xFF1D4ED8), fontSize = 12.sp)
+                        if (stripeOnboardingUrl.isNotBlank()) {
+                            Text(
+                                stringResource(R.string.store_onboarding_link_format, stripeOnboardingUrl),
+                                color = NightLifeStyle.Cyan,
+                                fontSize = 12.sp
+                            )
                         }
                     }
                 }
             }
             if (currentStep == ListingStep.REVIEW) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Review listing", fontWeight = FontWeight.SemiBold)
-                        Text("Event: $eventName")
-                        Text("Venue: $venue")
-                        Text("Price: $price")
-                        Text("Quantity: $qty")
-                        Text("Receiver method: $receiverMethod")
                         Text(
-                            if (sellerSquareAccountId.isBlank()) "Square account: not connected" else "Square account: $sellerSquareAccountId",
-                            color = if (sellerSquareAccountId.isBlank()) Color(0xFFB91C1C) else Color(0xFF0F766E)
+                            stringResource(R.string.store_review_listing_section),
+                            fontWeight = FontWeight.SemiBold,
+                            color = NightLifeStyle.TextPrimary
+                        )
+                        Text(stringResource(R.string.store_review_event_format, eventName), color = NightLifeStyle.TextPrimary)
+                        Text(stringResource(R.string.store_review_venue_format, venue), color = NightLifeStyle.TextPrimary)
+                        Text(stringResource(R.string.store_review_price_format, price), color = NightLifeStyle.TextPrimary)
+                        Text(stringResource(R.string.store_review_quantity_format, qty), color = NightLifeStyle.TextPrimary)
+                        Text(stringResource(R.string.store_review_receiver_method_format, receiverMethod), color = NightLifeStyle.TextPrimary)
+                        Text(
+                            if (sellerStripeAccountId.isBlank()) stringResource(R.string.store_stripe_account_not_connected) else stringResource(R.string.store_stripe_account_format, sellerStripeAccountId),
+                            color = if (sellerStripeAccountId.isBlank()) Color(0xFFEF4444) else NightLifeStyle.Success
                         )
                     }
                 }
@@ -747,7 +885,7 @@ private fun PostTicketListingPage(
                     enabled = currentStep != ListingStep.EVENT,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Back")
+                    Text(stringResource(R.string.action_back))
                 }
                 if (currentStep != ListingStep.REVIEW) {
                     Button(
@@ -756,7 +894,7 @@ private fun PostTicketListingPage(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Next")
+                        Text(stringResource(R.string.action_next))
                     }
                 } else {
                     Button(
@@ -771,7 +909,7 @@ private fun PostTicketListingPage(
                                     qty = qty,
                                     receiverMethod = receiverMethod,
                                     proofSelected = proofUri != null,
-                                    squareSellerAccountId = sellerSquareAccountId
+                                    stripeSellerAccountId = sellerStripeAccountId
                                 )
                             ) return@Button
                             onSubmit(eventName.trim(), venue.trim(), parsedPrice, parsedQty, proof)
@@ -784,16 +922,33 @@ private fun PostTicketListingPage(
                             qty = qty,
                             receiverMethod = receiverMethod,
                             proofSelected = proofUri != null,
-                            squareSellerAccountId = sellerSquareAccountId
+                            stripeSellerAccountId = sellerStripeAccountId
                         )
                     ) {
-                        Text("Submit listing")
+                        Text(stringResource(R.string.store_submit_listing))
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun storeOutlinedFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = NightLifeStyle.ElevatedSurface,
+    unfocusedContainerColor = NightLifeStyle.ElevatedSurface,
+    disabledContainerColor = NightLifeStyle.ElevatedSurface,
+    focusedBorderColor = NightLifeStyle.Cyan,
+    unfocusedBorderColor = NightLifeStyle.MutedSurface,
+    focusedTextColor = NightLifeStyle.TextPrimary,
+    unfocusedTextColor = NightLifeStyle.TextPrimary,
+    focusedLabelColor = NightLifeStyle.Cyan,
+    unfocusedLabelColor = NightLifeStyle.TextSecondary,
+    focusedPlaceholderColor = NightLifeStyle.TextSecondary,
+    unfocusedPlaceholderColor = NightLifeStyle.TextSecondary,
+    focusedSupportingTextColor = NightLifeStyle.TextSecondary,
+    unfocusedSupportingTextColor = NightLifeStyle.TextSecondary
+)
 
 internal fun isPostTicketListingReady(
     eventName: String,
@@ -802,7 +957,7 @@ internal fun isPostTicketListingReady(
     qty: String,
     receiverMethod: String,
     proofSelected: Boolean,
-    squareSellerAccountId: String
+    stripeSellerAccountId: String
 ): Boolean {
     val parsedPrice = price.toDoubleOrNull()
     val parsedQty = qty.toIntOrNull()
@@ -810,7 +965,7 @@ internal fun isPostTicketListingReady(
         venue.isNotBlank() &&
         receiverMethod.isNotBlank() &&
         proofSelected &&
-        squareSellerAccountId.isNotBlank() &&
+        stripeSellerAccountId.isNotBlank() &&
         parsedPrice != null &&
         parsedPrice > 0.0 &&
         parsedQty != null &&

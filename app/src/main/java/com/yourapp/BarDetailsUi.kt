@@ -2,6 +2,8 @@ package com.yourapp
 
 import com.yourapp.model.TicketListing
 import com.yourapp.model.User
+import com.yourapp.model.Venue
+import com.yourapp.repository.ProfilePostWithCover
 
 fun matchingTaggedPostsForVenue(
     posts: List<com.yourapp.repository.ProfilePostWithCover>,
@@ -45,4 +47,21 @@ fun friendNamesGoingToVenue(
         val friend = friendById[userId] ?: return@mapNotNull null
         friend.displayName ?: friend.email.substringBefore("@")
     }.distinct()
+}
+
+fun taggedPostCoverByVenueId(
+    posts: List<ProfilePostWithCover>,
+    venues: List<Venue>
+): Map<String, String?> {
+    return venues.associate { venue ->
+        val coverUrl = matchingTaggedPostsForVenue(
+            posts = posts,
+            venueId = venue.id,
+            venueName = venue.name
+        )
+            .firstNotNullOfOrNull { postWithCover ->
+                postWithCover.coverPhotoUrl?.takeIf { it.isNotBlank() }
+            }
+        venue.id to coverUrl
+    }
 }

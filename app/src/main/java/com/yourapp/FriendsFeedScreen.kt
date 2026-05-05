@@ -6,6 +6,7 @@ package com.yourapp
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -15,8 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -40,6 +45,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +62,7 @@ import java.util.concurrent.TimeUnit
 
 private data class FriendGoingItem(
     val user: User,
+    val venueId: String,
     val venueName: String,
     val createdAt: Long
 )
@@ -65,13 +72,14 @@ private data class FriendGoingItem(
 fun NightLifeFriendsFeedScreen(
     currentUserId: String?,
     onOpenUserProfile: (String) -> Unit = {},
+    onOpenBarDetails: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    val app = LocalContext.current.applicationContext as Application
+    val androidApplication = LocalContext.current.applicationContext as Application
     val nightlifeApp = LocalContext.current.applicationContext as? NightlifeApplication
     val appData = LocalAppData.current
-    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
+    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(androidApplication))
     var searchQuery by remember { mutableStateOf("") }
     val searchedUsers by viewModel.searchedUsers.collectAsState(initial = emptyList())
     val friendIds by viewModel.friendIds.collectAsState(initial = emptySet())
@@ -100,11 +108,15 @@ fun NightLifeFriendsFeedScreen(
             val repository = nightlifeApp?.goingRepository ?: return@withContext emptyList()
             val friendCandidates = appData.friends.filter { friendIds.contains(it.id.toString()) }
             friendCandidates.mapNotNull { friend ->
-                val latest = repository.getCurrentNightByUserId(friend.id.toString()) ?: return@mapNotNull null
-                val venueName = appData.venues.firstOrNull { it.id == latest.venueId }?.name
-                    ?: nightlifeApp.venueRepository.getById(latest.venueId)?.name
-                    ?: "a venue nearby"
-                FriendGoingItem(friend, venueName, latest.createdAt)
+                val latest = repository.getCurrentNightByAnyUserId(friend.id.toString()) ?: return@mapNotNull null
+                val cityCacheVenueName = nightlifeApp.venueCacheRepository.getVenueById(latest.venueId)?.name
+                val activityVenueName = nightlifeApp.activityRepository.getLatestVenueNameByVenueId(latest.venueId)
+                val venueName = resolveFriendCheckinVenueName(
+                    appVenueName = appData.venues.firstOrNull { it.id == latest.venueId }?.name,
+                    repositoryVenueName = nightlifeApp.venueRepository.getById(latest.venueId)?.name ?: cityCacheVenueName,
+                    checkinVenueName = latest.venueName ?: activityVenueName
+                )
+                FriendGoingItem(friend, latest.venueId, venueName, latest.createdAt)
             }.sortedByDescending { it.createdAt }
         }
     }
@@ -121,18 +133,33 @@ fun NightLifeFriendsFeedScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(NightLifeStyle.ScreenBackground)) {
         TopAppBar(
-            title = { Text("Where your friends are going", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            title = {
+                Text(
+                    stringResource(R.string.friends_feed_title),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = NightLifeStyle.TextPrimary
+                )
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = NightLifeStyle.TextSecondary
+                    )
                 }
             },
             actions = {
                 IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.action_settings),
+                        tint = NightLifeStyle.TextSecondary
+                    )
                 }
             },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface)
         )
 
         OutlinedTextField(
@@ -141,63 +168,97 @@ fun NightLifeFriendsFeedScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            placeholder = { Text("Search all users by name or email") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search users") },
-            singleLine = true
+            placeholder = { Text(stringResource(R.string.friends_feed_search_placeholder)) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.friends_feed_search_content_description)) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = NightLifeStyle.ElevatedSurface,
+                unfocusedContainerColor = NightLifeStyle.ElevatedSurface,
+                focusedBorderColor = NightLifeStyle.Cyan,
+                unfocusedBorderColor = NightLifeStyle.MutedSurface,
+                focusedTextColor = NightLifeStyle.TextPrimary,
+                unfocusedTextColor = NightLifeStyle.TextPrimary,
+                focusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                unfocusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                focusedLeadingIconColor = NightLifeStyle.Cyan,
+                unfocusedLeadingIconColor = NightLifeStyle.TextSecondary
+            )
         )
 
-        Text(
-            text = "Recent check-ins",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = NightLifeStyle.TextPrimary
-        )
-        if (!yourTonightVenueName.isNullOrBlank()) {
-            Text(
-                text = "You are going to $yourTonightVenueName",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                fontSize = 13.sp,
-                color = NightLifeStyle.Accent
-            )
-        }
-        if (friendsGoing.isEmpty()) {
-            Text(
-                text = "No friends have checked in yet.",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                fontSize = 13.sp,
-                color = Color.Gray
-            )
-        } else {
-            friendsGoing.take(8).forEach { item ->
-                val displayName = item.user.displayName ?: item.user.email.substringBefore("@")
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenUserProfile(item.user.id.toString()) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "$displayName is going to ${item.venueName}",
-                            color = NightLifeStyle.TextPrimary,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = timeAgoLabel(item.createdAt),
-                            color = Color.Gray,
-                            fontSize = 12.sp
-                        )
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text(
+                    text = stringResource(R.string.friends_feed_recent_check_ins),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NightLifeStyle.TextPrimary
+                )
+                if (!yourTonightVenueName.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(R.string.friends_feed_user_going_format, yourTonightVenueName ?: ""),
+                        modifier = Modifier.padding(top = 8.dp),
+                        fontSize = 13.sp,
+                        color = NightLifeStyle.Accent
+                    )
+                }
+                if (friendsGoing.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.friends_feed_no_checkins),
+                        modifier = Modifier.padding(top = 8.dp),
+                        fontSize = 13.sp,
+                        color = NightLifeStyle.TextSecondary
+                    )
+                } else {
+                    val nearbyVenueLabel = stringResource(R.string.friends_feed_nearby_venue)
+                    friendsGoing.take(8).forEach { item ->
+                        val displayName = item.user.displayName ?: item.user.email.substringBefore("@")
+                        val venueLabel = item.venueName.ifBlank { nearbyVenueLabel }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenBarDetails(item.venueId) }
+                                .padding(top = 10.dp)
+                                .background(NightLifeStyle.Surface, RoundedCornerShape(14.dp))
+                                .border(
+                                    width = 1.dp,
+                                    color = NightLifeStyle.MutedSurface,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.friends_feed_friend_going_format,
+                                        displayName,
+                                        venueLabel
+                                    ),
+                                    color = NightLifeStyle.TextPrimary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = timeAgoLabel(item.createdAt),
+                                    color = NightLifeStyle.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (pendingRequests.isNotEmpty()) {
             Text(
-                text = "Pending follow requests",
+                text = stringResource(R.string.friends_feed_pending_requests),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -213,39 +274,61 @@ fun NightLifeFriendsFeedScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(request.fromUserDisplayName, fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                         if (request.fromUserEmail.isNotBlank()) {
-                            Text(request.fromUserEmail, color = Color.Gray, fontSize = 12.sp)
+                            Text(request.fromUserEmail, color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = {
-                                currentUserId?.let { uid -> viewModel.approveFriendRequest(uid, request) }
+                                currentUserId?.let { signedInUserId ->
+                                    viewModel.approveFriendRequest(signedInUserId, request)
+                                }
                             }
-                        ) { Text("Approve") }
+                        ) { Text(stringResource(R.string.action_approve)) }
                         Button(
                             onClick = {
-                                currentUserId?.let { uid -> viewModel.denyFriendRequest(uid, request) }
+                                currentUserId?.let { signedInUserId ->
+                                    viewModel.denyFriendRequest(signedInUserId, request)
+                                }
                             }
-                        ) { Text("Deny") }
+                        ) { Text(stringResource(R.string.action_deny)) }
                     }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        Text(
-            text = "${searchedUsers.size} result${if (searchedUsers.size == 1) "" else "s"}",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            fontSize = 12.sp,
-            color = Color.Gray
-        )
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text(
+                text = stringResource(R.string.friends_feed_recommended_title),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = NightLifeStyle.TextPrimary
+            )
+            Text(
+                text = stringResource(R.string.friends_feed_recommended_subtitle),
+                modifier = Modifier.padding(top = 2.dp),
+                fontSize = 12.sp,
+                color = NightLifeStyle.TextSecondary
+            )
+            Text(
+                text = stringResource(
+                    R.string.friends_feed_results_count,
+                    searchedUsers.size,
+                    if (searchedUsers.size == 1) "" else "s"
+                ),
+                modifier = Modifier.padding(top = 8.dp),
+                fontSize = 12.sp,
+                color = NightLifeStyle.Cyan
+            )
+        }
 
         if (searchedUsers.isEmpty()) {
             Text(
-                userSearchStatus ?: "No users found.",
+                userSearchStatus ?: stringResource(R.string.friends_feed_no_users_found),
                 modifier = Modifier.padding(16.dp),
                 fontSize = 14.sp,
-                color = Color.Gray
+                color = NightLifeStyle.TextSecondary
             )
         } else {
             LazyColumn(
@@ -270,14 +353,14 @@ fun NightLifeFriendsFeedScreen(
                             )
                             Text(
                                 text = user.email,
-                                color = Color.Gray,
+                                color = NightLifeStyle.TextSecondary,
                                 fontSize = 12.sp
                             )
                         }
                         Spacer(modifier = Modifier.padding(4.dp))
                         if (isFriend) {
                             Text(
-                                text = "Following",
+                                text = stringResource(R.string.friends_feed_following),
                                 color = Color(0xFF16A34A),
                                 fontWeight = FontWeight.Medium
                             )
@@ -286,17 +369,17 @@ fun NightLifeFriendsFeedScreen(
                                 onClick = {},
                                 enabled = false
                             ) {
-                                Text("Requested")
+                                Text(stringResource(R.string.friends_feed_requested))
                             }
                         } else {
                             Button(
                                 onClick = {
-                                    currentUserId?.let { uid ->
-                                        viewModel.addFriend(uid, userId)
+                                    currentUserId?.let { signedInUserId ->
+                                        viewModel.addFriend(signedInUserId, userId)
                                     }
                                 }
                             ) {
-                                Text("Add")
+                                Text(stringResource(R.string.action_add))
                             }
                         }
                     }
@@ -306,13 +389,25 @@ fun NightLifeFriendsFeedScreen(
     }
 }
 
+@Composable
 private fun timeAgoLabel(createdAt: Long): String {
     val diff = (System.currentTimeMillis() - createdAt).coerceAtLeast(0L)
     val mins = TimeUnit.MILLISECONDS.toMinutes(diff)
     return when {
-        mins < 1 -> "just now"
-        mins < 60 -> "$mins min ago"
-        mins < 24 * 60 -> "${mins / 60}h ago"
-        else -> "${mins / (24 * 60)}d ago"
+        mins < 1 -> stringResource(R.string.friends_feed_time_just_now)
+        mins < 60 -> stringResource(R.string.friends_feed_time_minutes_ago, mins)
+        mins < 24 * 60 -> stringResource(R.string.friends_feed_time_hours_ago, mins / 60)
+        else -> stringResource(R.string.friends_feed_time_days_ago, mins / (24 * 60))
     }
+}
+
+internal fun resolveFriendCheckinVenueName(
+    appVenueName: String?,
+    repositoryVenueName: String?,
+    checkinVenueName: String?
+): String {
+    return appVenueName?.takeIf { it.isNotBlank() }
+        ?: repositoryVenueName?.takeIf { it.isNotBlank() }
+        ?: checkinVenueName?.takeIf { it.isNotBlank() }
+        ?: ""
 }

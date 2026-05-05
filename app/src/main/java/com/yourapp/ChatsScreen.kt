@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,6 +71,7 @@ import com.yourapp.viewmodel.ChatThreadWithOther
 import com.yourapp.viewmodel.ChatViewModel
 import com.yourapp.viewmodel.ChatViewModelFactory
 import androidx.compose.ui.graphics.Color
+import com.yourapp.ui.theme.NightLifeStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,8 +90,8 @@ fun NightLifeChatScreen(
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
+    val androidApplication = LocalContext.current.applicationContext as Application
+    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(androidApplication))
     val threads by viewModel.threads.collectAsState(initial = emptyList())
     val lastCreatedThreadId by viewModel.lastCreatedThreadId.collectAsState(initial = null)
 
@@ -109,16 +111,17 @@ fun NightLifeChatScreen(
     }
 
     val filteredThreads = remember(threads, chatSearchQuery) {
-        val q = chatSearchQuery.trim().lowercase()
-        if (q.isEmpty()) threads
+        val normalizedChatSearchQuery = chatSearchQuery.trim().lowercase()
+        if (normalizedChatSearchQuery.isEmpty()) threads
         else threads.filter { item ->
             when {
                 item.otherParticipants.size == 1 -> {
                     val name = item.otherParticipants[0].displayName ?: item.otherParticipants[0].email
-                    name.lowercase().contains(q)
+                    name.lowercase().contains(normalizedChatSearchQuery)
                 }
-                else -> "group".contains(q) || item.otherParticipants.any { u ->
-                    (u.displayName ?: u.email).lowercase().contains(q)
+                else -> "group".contains(normalizedChatSearchQuery) || item.otherParticipants.any { otherParticipant ->
+                    (otherParticipant.displayName ?: otherParticipant.email).lowercase()
+                        .contains(normalizedChatSearchQuery)
                 }
             }
         }
@@ -128,11 +131,11 @@ fun NightLifeChatScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                title = { Text(stringResource(R.string.brand_name), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = NightLifeStyle.TextPrimary) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings), tint = NightLifeStyle.TextSecondary)
                     }
                 }
             )
@@ -140,33 +143,33 @@ fun NightLifeChatScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showNewChatSheet = true },
-                containerColor = Color(0xFF7C3AED),
+                containerColor = NightLifeStyle.Accent,
                 contentColor = Color.White
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "New chat")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.chat_new_content_description))
             }
         },
         bottomBar = {
-            BottomAppBar(containerColor = Color.White) {
+            BottomAppBar(containerColor = NightLifeStyle.Surface) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onNavigateToHome) {
-                        Icon(Icons.Filled.Home, contentDescription = "Home", tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Home, contentDescription = stringResource(R.string.nav_home), tint = if (currentPage == 0) NightLifeStyle.Cyan else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToChats) {
-                        Icon(Icons.Filled.Email, contentDescription = "Chats", tint = if (selectedTab == 1) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Email, contentDescription = stringResource(R.string.nav_chats), tint = if (selectedTab == 1) NightLifeStyle.Cyan else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToMap) {
-                        Icon(Icons.Filled.Place, contentDescription = "Map", tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Blue)
+                        Icon(Icons.Filled.Place, contentDescription = stringResource(R.string.nav_map), tint = if (currentPage == 2) NightLifeStyle.Cyan else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToStore) {
-                        Icon(Icons.Filled.ShoppingCart, contentDescription = "Store", tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.ShoppingCart, contentDescription = stringResource(R.string.nav_store), tint = if (currentPage == 3) NightLifeStyle.Cyan else NightLifeStyle.NavInactive)
                     }
                     IconButton(onClick = onNavigateToProfile) {
-                        Icon(Icons.Filled.Person, contentDescription = "Profile", tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray)
+                        Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.nav_profile), tint = if (currentPage == 4) NightLifeStyle.Cyan else NightLifeStyle.NavInactive)
                     }
                 }
             }
@@ -176,13 +179,13 @@ fun NightLifeChatScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFFF1F5F9))
+                .background(NightLifeStyle.ScreenBackground)
         ) {
             Text(
                 "Chats",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF1E293B),
+                color = NightLifeStyle.TextPrimary,
                 modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
             )
             OutlinedTextField(
@@ -191,30 +194,30 @@ fun NightLifeChatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Search chats") },
+                placeholder = { Text(stringResource(R.string.chat_search_placeholder)) },
                 leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF7C3AED))
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = NightLifeStyle.Cyan)
                 },
                 shape = CircleShape,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
-                    disabledContainerColor = Color.White,
-                    focusedBorderColor = Color(0xFF7C3AED),
-                    unfocusedBorderColor = Color(0xFFE2E8F0),
-                    focusedTextColor = Color(0xFF0F172A),
-                    unfocusedTextColor = Color(0xFF0F172A),
-                    focusedPlaceholderColor = Color(0xFF94A3B8),
-                    unfocusedPlaceholderColor = Color(0xFF94A3B8)
+                    focusedContainerColor = NightLifeStyle.ElevatedSurface,
+                    unfocusedContainerColor = NightLifeStyle.ElevatedSurface,
+                    disabledContainerColor = NightLifeStyle.ElevatedSurface,
+                    focusedBorderColor = NightLifeStyle.Cyan,
+                    unfocusedBorderColor = NightLifeStyle.MutedSurface,
+                    focusedTextColor = NightLifeStyle.TextPrimary,
+                    unfocusedTextColor = NightLifeStyle.TextPrimary,
+                    focusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                    unfocusedPlaceholderColor = NightLifeStyle.TextSecondary
                 ),
                 singleLine = true
             )
             if (filteredThreads.isEmpty()) {
                 Text(
-                    if (threads.isEmpty()) "No chats yet. Tap + to start a conversation."
-                    else "No chats match your search.",
+                    if (threads.isEmpty()) stringResource(R.string.chat_no_threads)
+                    else stringResource(R.string.chat_no_search_results),
                     fontSize = 14.sp,
-                    color = Color.Gray,
+                    color = NightLifeStyle.TextSecondary,
                     modifier = Modifier.padding(16.dp)
                 )
             } else {
@@ -225,7 +228,12 @@ fun NightLifeChatScreen(
                     items(filteredThreads, key = { it.thread.id }) { item ->
                         ChatThreadRow(
                             item = item,
-                            onClick = { onOpenChat(item.thread.id) },
+                            onClick = {
+                                currentUserId?.takeIf { it.isNotBlank() }?.let { resolvedCurrentUserId ->
+                                    viewModel.openThreadForUser(item.thread.id, resolvedCurrentUserId)
+                                }
+                                onOpenChat(item.thread.id)
+                            },
                             onOpenUserProfile = onOpenUserProfile
                         )
                     }
@@ -259,20 +267,21 @@ private fun NewChatSheet(
     val selectedFriends = remember { mutableStateListOf<User>() }
 
     LaunchedEffect(currentUserId) {
-        currentUserId?.let { uid ->
-            viewModel.loadFriendIds(uid)
-            viewModel.searchUsersForChat(uid, "")
+        currentUserId?.let { signedInUserId ->
+            viewModel.loadFriendIds(signedInUserId)
+            viewModel.searchUsersForChat(signedInUserId, "")
         }
     }
     LaunchedEffect(friendSearchQuery, currentUserId) {
-        currentUserId?.let { uid ->
-            viewModel.searchUsersForChat(uid, friendSearchQuery)
+        currentUserId?.let { signedInUserId ->
+            viewModel.searchUsersForChat(signedInUserId, friendSearchQuery)
         }
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = NightLifeStyle.Surface
     ) {
         Column(
             modifier = Modifier
@@ -284,28 +293,28 @@ private fun NewChatSheet(
                 "New chat",
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp,
-                color = Color(0xFF1E293B),
+                color = NightLifeStyle.TextPrimary,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
             OutlinedTextField(
                 value = friendSearchQuery,
                 onValueChange = { friendSearchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search friends") },
+                placeholder = { Text(stringResource(R.string.chat_friends_search_placeholder)) },
                 leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF7C3AED))
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = NightLifeStyle.Cyan)
                 },
                 shape = CircleShape,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
-                    disabledContainerColor = Color.White,
-                    focusedBorderColor = Color(0xFF7C3AED),
-                    unfocusedBorderColor = Color(0xFFE2E8F0),
-                    focusedTextColor = Color(0xFF0F172A),
-                    unfocusedTextColor = Color(0xFF0F172A),
-                    focusedPlaceholderColor = Color(0xFF94A3B8),
-                    unfocusedPlaceholderColor = Color(0xFF94A3B8)
+                    focusedContainerColor = NightLifeStyle.ElevatedSurface,
+                    unfocusedContainerColor = NightLifeStyle.ElevatedSurface,
+                    disabledContainerColor = NightLifeStyle.ElevatedSurface,
+                    focusedBorderColor = NightLifeStyle.Cyan,
+                    unfocusedBorderColor = NightLifeStyle.MutedSurface,
+                    focusedTextColor = NightLifeStyle.TextPrimary,
+                    unfocusedTextColor = NightLifeStyle.TextPrimary,
+                    focusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                    unfocusedPlaceholderColor = NightLifeStyle.TextSecondary
                 ),
                 singleLine = true
             )
@@ -315,8 +324,8 @@ private fun NewChatSheet(
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(searchedUsers.size) { i ->
-                    val user = searchedUsers[i]
+                items(searchedUsers.size) { searchedUserIndex ->
+                    val user = searchedUsers[searchedUserIndex]
                     val name = user.displayName ?: user.email.substringBefore("@")
                     val isSelected = user in selectedFriends
                     val isFriend = friendIds.contains(user.id)
@@ -334,16 +343,16 @@ private fun NewChatSheet(
                             text = name,
                             modifier = Modifier.weight(1f),
                             fontSize = 16.sp,
-                            color = Color(0xFF1E293B)
+                            color = NightLifeStyle.TextPrimary
                         )
                         if (!isFriend) {
-                            currentUserId?.let { uid ->
+                            currentUserId?.let { signedInUserId ->
                                 Text(
                                     text = "Add",
                                     modifier = Modifier
                                         .padding(end = 8.dp)
-                                        .clickable { viewModel.addFriend(uid, user.id) },
-                                    color = Color(0xFF7C3AED),
+                                        .clickable { viewModel.addFriend(signedInUserId, user.id) },
+                                    color = NightLifeStyle.Cyan,
                                     fontSize = 12.sp
                                 )
                             }
@@ -351,7 +360,7 @@ private fun NewChatSheet(
                         Text(
                             text = if (isSelected) "✓" else "",
                             fontSize = 14.sp,
-                            color = Color(0xFF7C3AED)
+                            color = NightLifeStyle.Cyan
                         )
                     }
                 }
@@ -359,27 +368,27 @@ private fun NewChatSheet(
             val count = selectedFriends.size
             when {
                 count == 0 -> Text(
-                    "Select one friend for 1:1 or multiple for a group.",
+                    stringResource(R.string.chat_select_friend_hint),
                     fontSize = 12.sp,
-                    color = Color.Gray,
+                    color = NightLifeStyle.TextSecondary,
                     modifier = Modifier.padding(top = 8.dp)
                 )
                 count == 1 -> Button(
                     onClick = {
-                        currentUserId?.let { uid ->
-                            viewModel.createThread(uid, selectedFriends.first().id)
+                        currentUserId?.let { signedInUserId ->
+                            viewModel.createThread(signedInUserId, selectedFriends.first().id)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Start 1:1 chat") }
+                ) { Text(stringResource(R.string.chat_start_direct)) }
                 else -> Button(
                     onClick = {
-                        currentUserId?.let { uid ->
-                            viewModel.createGroupThread(uid, selectedFriends.map { it.id })
+                        currentUserId?.let { signedInUserId ->
+                            viewModel.createGroupThread(signedInUserId, selectedFriends.map { it.id })
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Create group ($count people)") }
+                ) { Text(stringResource(R.string.chat_create_group, count)) }
             }
         }
     }
@@ -397,12 +406,12 @@ private fun ChatThreadRow(
         null
     }
     val displayName = when {
-        item.otherParticipants.isEmpty() -> "Unknown"
+        item.otherParticipants.isEmpty() -> stringResource(R.string.chat_unknown_user)
         item.otherParticipants.size == 1 -> {
-            val u = item.otherParticipants[0]
-            u.displayName ?: u.email.substringBefore("@")
+            val otherParticipant = item.otherParticipants[0]
+            otherParticipant.displayName ?: otherParticipant.email.substringBefore("@")
         }
-        else -> "Group (${item.otherParticipants.size})"
+        else -> stringResource(R.string.chat_group_title, item.otherParticipants.size)
     }
     Row(
         modifier = Modifier
@@ -412,9 +421,9 @@ private fun ChatThreadRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val background = when {
-            item.isNewForCurrentUser -> Color(0xFFEDE9FE)
-            item.unreadCount > 0 -> Color(0xFFF5F3FF)
-            else -> Color.White
+            item.isNewForCurrentUser -> NightLifeStyle.AccentDeep.copy(alpha = 0.65f)
+            item.unreadCount > 0 -> NightLifeStyle.CardSurface
+            else -> NightLifeStyle.ElevatedSurface
         }
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -426,7 +435,7 @@ private fun ChatThreadRow(
                 text = displayName,
                 fontWeight = FontWeight.Medium,
                 fontSize = 16.sp,
-                color = Color(0xFF1E293B),
+                color = NightLifeStyle.TextPrimary,
                 modifier = if (profileUserId != null) {
                     Modifier.clickable { onOpenUserProfile(profileUserId) }
                 } else {
@@ -438,7 +447,7 @@ private fun ChatThreadRow(
                 "video" -> "Video"
                 else -> item.lastMessagePreview.ifBlank { "Tap to open" }
             }
-            Text(text = preview, fontSize = 12.sp, color = Color.Gray)
+            Text(text = preview, fontSize = 12.sp, color = NightLifeStyle.TextSecondary)
             if (item.isNewForCurrentUser || item.unreadCount > 0) {
                 Row(
                     modifier = Modifier
@@ -447,7 +456,7 @@ private fun ChatThreadRow(
                     horizontalArrangement = Arrangement.End
                 ) {
                     val badgeText = if (item.isNewForCurrentUser) "NEW" else "${item.unreadCount} unread"
-                    val badgeColor = if (item.isNewForCurrentUser) Color(0xFF7C3AED) else Color(0xFF6366F1)
+                    val badgeColor = if (item.isNewForCurrentUser) NightLifeStyle.Accent else NightLifeStyle.Cyan
                     Box(
                         modifier = Modifier
                             .background(badgeColor, RoundedCornerShape(999.dp))

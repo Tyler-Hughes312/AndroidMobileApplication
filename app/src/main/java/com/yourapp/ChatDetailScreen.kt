@@ -39,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,9 +90,11 @@ fun NightLifeChatDetailScreen(
     onOpenSettings: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    val app = LocalContext.current.applicationContext as Application
-    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(app))
+    val androidApplication = LocalContext.current.applicationContext as Application
+    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(androidApplication))
     val messages by viewModel.messages.collectAsState(initial = emptyList())
+    val participants by viewModel.participants.collectAsState(initial = emptyList())
+    val participantDisplayNames by viewModel.participantDisplayNames.collectAsState(initial = emptyMap())
     var inputText by remember { mutableStateOf("") }
     var fullScreenMediaUrl by remember { mutableStateOf<String?>(null) }
     var fullScreenMediaType by remember { mutableStateOf<String?>(null) }
@@ -109,10 +113,10 @@ fun NightLifeChatDetailScreen(
             )
             pendingMedia.add(pending)
             viewModel.sendMediaMessage(threadId, currentUserId, it, "image", inputText.trim()) { success ->
-                val index = pendingMedia.indexOfFirst { msg -> msg.id == pendingId }
-                if (index >= 0) {
-                    if (success) pendingMedia.removeAt(index)
-                    else pendingMedia[index] = pendingMedia[index].copy(status = "failed")
+                val pendingMessageIndex = pendingMedia.indexOfFirst { pendingMessage -> pendingMessage.id == pendingId }
+                if (pendingMessageIndex >= 0) {
+                    if (success) pendingMedia.removeAt(pendingMessageIndex)
+                    else pendingMedia[pendingMessageIndex] = pendingMedia[pendingMessageIndex].copy(status = "failed")
                 }
             }
         }
@@ -130,10 +134,10 @@ fun NightLifeChatDetailScreen(
             )
             pendingMedia.add(pending)
             viewModel.sendMediaMessage(threadId, currentUserId, it, "video", inputText.trim()) { success ->
-                val index = pendingMedia.indexOfFirst { msg -> msg.id == pendingId }
-                if (index >= 0) {
-                    if (success) pendingMedia.removeAt(index)
-                    else pendingMedia[index] = pendingMedia[index].copy(status = "failed")
+                val pendingMessageIndex = pendingMedia.indexOfFirst { pendingMessage -> pendingMessage.id == pendingId }
+                if (pendingMessageIndex >= 0) {
+                    if (success) pendingMedia.removeAt(pendingMessageIndex)
+                    else pendingMedia[pendingMessageIndex] = pendingMedia[pendingMessageIndex].copy(status = "failed")
                 }
             }
         }
@@ -148,18 +152,34 @@ fun NightLifeChatDetailScreen(
             scope.launch { listState.animateScrollToItem(messages.lastIndex) }
         }
     }
+    val isGroupChat = participants.size > 2
 
     Column(modifier = Modifier.fillMaxSize().background(NightLifeStyle.ScreenBackground)) {
         TopAppBar(
-            title = { Text("Chat", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            title = {
+                Text(
+                    stringResource(R.string.chat_title),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = NightLifeStyle.TextPrimary
+                )
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = NightLifeStyle.Cyan
+                    )
                 }
             },
             actions = {
                 IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.action_settings),
+                        tint = NightLifeStyle.TextSecondary
+                    )
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface)
@@ -169,10 +189,12 @@ fun NightLifeChatDetailScreen(
             state = listState,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(messages, key = { it.id }) { msg ->
+            items(messages, key = { it.id }) { chatMessage ->
                 MessageRow(
-                    message = msg,
-                    isFromMe = msg.senderId == currentUserId,
+                    message = chatMessage,
+                    isFromMe = chatMessage.senderId == currentUserId,
+                    isGroupChat = isGroupChat,
+                    senderLabel = participantDisplayNames[chatMessage.senderId] ?: chatMessage.senderId,
                     onMediaTap = { mediaUrl, mediaType ->
                         fullScreenMediaUrl = mediaUrl
                         fullScreenMediaType = mediaType
@@ -221,7 +243,7 @@ fun NightLifeChatDetailScreen(
                     )
                 }
             ) {
-                Icon(Icons.Filled.PhotoCamera, contentDescription = "Send photo", tint = NightLifeStyle.Accent)
+                Icon(Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.chat_send_photo_content_description), tint = NightLifeStyle.Cyan)
             }
             IconButton(
                 onClick = {
@@ -232,14 +254,25 @@ fun NightLifeChatDetailScreen(
                     )
                 }
             ) {
-                Icon(Icons.Filled.Videocam, contentDescription = "Send video", tint = NightLifeStyle.Accent)
+                Icon(Icons.Filled.Videocam, contentDescription = stringResource(R.string.chat_send_video_content_description), tint = NightLifeStyle.Cyan)
             }
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Message...") },
-                shape = RoundedCornerShape(24.dp)
+                placeholder = { Text(stringResource(R.string.chat_message_placeholder)) },
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = NightLifeStyle.Surface,
+                    unfocusedContainerColor = NightLifeStyle.Surface,
+                    focusedBorderColor = NightLifeStyle.Cyan,
+                    unfocusedBorderColor = NightLifeStyle.TextSecondary,
+                    focusedTextColor = NightLifeStyle.TextPrimary,
+                    unfocusedTextColor = NightLifeStyle.TextPrimary,
+                    focusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                    unfocusedPlaceholderColor = NightLifeStyle.TextSecondary,
+                    cursorColor = NightLifeStyle.Cyan
+                )
             )
             IconButton(
                 onClick = {
@@ -249,7 +282,11 @@ fun NightLifeChatDetailScreen(
                     }
                 }
             ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                Icon(
+                    Icons.AutoMirrored.Filled.Send,
+                    contentDescription = stringResource(R.string.action_send),
+                    tint = if (inputText.isBlank()) NightLifeStyle.TextSecondary else NightLifeStyle.Cyan
+                )
             }
         }
     }
@@ -269,6 +306,8 @@ fun NightLifeChatDetailScreen(
 private fun MessageRow(
     message: ChatMessage,
     isFromMe: Boolean,
+    isGroupChat: Boolean,
+    senderLabel: String,
     onMediaTap: (String, String) -> Unit
 ) {
     Row(
@@ -284,52 +323,63 @@ private fun MessageRow(
                 )
                 .padding(12.dp)
         ) {
-            when (message.type) {
-                "image" -> {
-                    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-                    AsyncImage(
-                        model = message.mediaUrl,
-                        contentDescription = "Image message",
-                        modifier = Modifier
-                            .fillMaxWidth(0.6f)
-                            .height((screenWidth.value * 0.4f).dp)
-                            .clickable {
-                                val url = message.mediaUrl ?: return@clickable
-                                onMediaTap(url, "image")
-                            }
-                    )
-                    if (message.text.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(text = message.text, color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary, fontSize = 14.sp)
-                    }
-                }
-                "video" -> {
-                    AndroidView(
-                        modifier = Modifier
-                            .fillMaxWidth(0.7f)
-                            .height(180.dp)
-                            .clickable {
-                                val url = message.mediaUrl ?: return@clickable
-                                onMediaTap(url, "video")
-                            },
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                message.mediaUrl?.let { setVideoURI(Uri.parse(it)) }
-                                seekTo(1)
-                            }
-                        }
-                    )
-                    if (message.text.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(text = message.text, color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary, fontSize = 14.sp)
-                    }
-                }
-                else -> {
+            Column {
+                if (isGroupChat && !isFromMe) {
                     Text(
-                        text = message.text,
-                        color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary,
-                        fontSize = 14.sp
+                        text = senderLabel,
+                        color = NightLifeStyle.TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
+                }
+                when (message.type) {
+                    "image" -> {
+                        val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+                        AsyncImage(
+                            model = message.mediaUrl,
+                            contentDescription = stringResource(R.string.chat_image_message_content_description),
+                            modifier = Modifier
+                                .fillMaxWidth(0.6f)
+                                .height((screenWidth.value * 0.4f).dp)
+                                .clickable {
+                                    val url = message.mediaUrl ?: return@clickable
+                                    onMediaTap(url, "image")
+                                }
+                        )
+                        if (message.text.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(text = message.text, color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary, fontSize = 14.sp)
+                        }
+                    }
+                    "video" -> {
+                        AndroidView(
+                            modifier = Modifier
+                                .fillMaxWidth(0.7f)
+                                .height(180.dp)
+                                .clickable {
+                                    val url = message.mediaUrl ?: return@clickable
+                                    onMediaTap(url, "video")
+                                },
+                            factory = { viewContext ->
+                                VideoView(viewContext).apply {
+                                    message.mediaUrl?.let { setVideoURI(Uri.parse(it)) }
+                                    seekTo(1)
+                                }
+                            }
+                        )
+                        if (message.text.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(text = message.text, color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary, fontSize = 14.sp)
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = message.text,
+                            color = if (isFromMe) Color.White else NightLifeStyle.TextPrimary,
+                            fontSize = 14.sp
+                        )
+                    }
                 }
             }
         }
@@ -363,7 +413,7 @@ private fun PendingMediaRow(
                 if (pending.status == "uploading") {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Button(onClick = onRetry) { Text("Retry") }
+                    Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
                 }
             }
         }
@@ -391,8 +441,8 @@ private fun FullscreenMediaViewer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(280.dp),
-                    factory = { ctx ->
-                        VideoView(ctx).apply {
+                    factory = { viewContext ->
+                        VideoView(viewContext).apply {
                             setVideoURI(Uri.parse(mediaUrl))
                             start()
                         }
@@ -401,7 +451,7 @@ private fun FullscreenMediaViewer(
             } else {
                 AsyncImage(
                     model = mediaUrl,
-                    contentDescription = "Fullscreen image",
+                    contentDescription = stringResource(R.string.chat_fullscreen_image_content_description),
                     modifier = Modifier.fillMaxWidth()
                 )
             }

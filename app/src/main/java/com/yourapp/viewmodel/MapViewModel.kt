@@ -198,13 +198,13 @@ class MapViewModel(
 class MapViewModelFactory(private val application: android.app.Application) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        val app = application as? NightlifeApplication
+        val nightlifeApplication = application as? NightlifeApplication
             ?: throw IllegalArgumentException("Application must be NightlifeApplication")
         return MapViewModel(
             appContext = application.applicationContext,
-            venueCacheRepository = app.venueCacheRepository,
-            fallbackVenueRepository = app.venueRepository,
-            placesClient = app.placesClientOrNull()
+            venueCacheRepository = nightlifeApplication.venueCacheRepository,
+            fallbackVenueRepository = nightlifeApplication.venueRepository,
+            placesClient = nightlifeApplication.placesClientOrNull()
         ) as T
     }
 }

@@ -56,29 +56,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.yourapp.model.Bar
 import com.yourapp.model.Friend
+import com.yourapp.ui.theme.NightLifeStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NightLifeHomeScreen(
     mockBars: List<Bar>,
     mockFriends: List<Friend>,
+    checkedInFriendNames: Set<String> = emptySet(),
     mapImageRes: Int,
     currentPage: Int = 0,
     onNavigateToHome: () -> Unit = {},
@@ -88,26 +93,47 @@ fun NightLifeHomeScreen(
     onNavigateToStore: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onMiniMapViewportChanged: (com.yourapp.viewmodel.MapViewport) -> Unit = {},
     onOpenBarDetails: (String) -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     val visibleTopSpotIds = remember { mutableStateListOf<Int>() }
     val topBars = topSpotsForDisplay(mockBars)
     
-    // Broadway Nashville coordinates
-    val defaultLocation = LatLng(36.1612, -86.7775)
+    // Fallback coordinates used only when device location is unavailable.
+    val fallbackLocation = LatLng(DefaultMapLocation.LATITUDE, DefaultMapLocation.LONGITUDE)
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(defaultLocation, 14f)
+        position = CameraPosition.fromLatLngZoom(fallbackLocation, DefaultMapLocation.HOME_MAP_ZOOM)
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val userLocationMarkerState = remember { MarkerState(position = fallbackLocation) }
+    var locationPermissionGranted by remember { mutableStateOf(isLocationPermissionGranted(context)) }
+    var hasResolvedHomeLocation by remember { mutableStateOf(false) }
+    var hasHomeLocation by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (isLocationPermissionGranted(context)) {
+            locationPermissionGranted = true
+            val currentLocation = getBestAvailableCurrentLocation(context)
+            if (currentLocation != null) {
+                val latLng = LatLng(currentLocation.latitude, currentLocation.longitude)
+                userLocationMarkerState.position = latLng
+                hasHomeLocation = true
+                cameraPositionState.position = CameraPosition.fromLatLngZoom(latLng, DefaultMapLocation.HOME_MAP_ZOOM)
+                onMiniMapViewportChanged(fallbackViewportFromZoom(latLng, DefaultMapLocation.HOME_MAP_ZOOM))
+            }
+        }
+        hasResolvedHomeLocation = true
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                title = { Text(stringResource(R.string.brand_name), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = NightLifeStyle.TextPrimary) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings), tint = NightLifeStyle.TextSecondary)
                     }
                 }
             )
@@ -115,7 +141,7 @@ fun NightLifeHomeScreen(
 
         bottomBar = {
             BottomAppBar(
-                containerColor = Color.White
+                containerColor = NightLifeStyle.Surface
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -126,40 +152,40 @@ fun NightLifeHomeScreen(
                     IconButton(onClick = onNavigateToHome) {
                         Icon(
                             Icons.Filled.Home,
-                            contentDescription = "Home",
-                            tint = if (currentPage == 0) Color(0xFF7C3AED) else Color.Gray
+                            contentDescription = stringResource(R.string.nav_home),
+                            tint = if (currentPage == 0) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                         )
                     }
 
                     IconButton(onClick = onNavigateToChats) {
                         Icon(
                             Icons.Filled.Email,
-                            contentDescription = "Chats",
-                            tint = if (currentPage == 1) Color(0xFF7C3AED) else Color.Gray
+                            contentDescription = stringResource(R.string.nav_chats),
+                            tint = if (currentPage == 1) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                         )
                     }
 
                     IconButton(onClick = onNavigateToMap) {
                         Icon(
                             imageVector = Icons.Filled.Place,
-                            contentDescription = "Map",
-                            tint = if (currentPage == 2) Color(0xFF7C3AED) else Color.Blue
+                            contentDescription = stringResource(R.string.nav_map),
+                            tint = if (currentPage == 2) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                         )
                     }
 
                     IconButton(onClick = onNavigateToStore) {
                         Icon(
                             Icons.Filled.ShoppingCart,
-                            contentDescription = "Store",
-                            tint = if (currentPage == 3) Color(0xFF7C3AED) else Color.Gray
+                            contentDescription = stringResource(R.string.nav_store),
+                            tint = if (currentPage == 3) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                         )
                     }
 
                     IconButton(onClick = onNavigateToProfile) {
                         Icon(
                             Icons.Filled.Person,
-                            contentDescription = "Profile",
-                            tint = if (currentPage == 4) Color(0xFF7C3AED) else Color.Gray
+                            contentDescription = stringResource(R.string.nav_profile),
+                            tint = if (currentPage == 4) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                         )
                     }
                 }
@@ -172,7 +198,7 @@ fun NightLifeHomeScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .background(Color(0xFFF1F5F9))
+                .background(NightLifeStyle.ScreenBackground)
         ) {
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -180,35 +206,55 @@ fun NightLifeHomeScreen(
             // Friends/Social Card — navigates to friends feed (where your friends are going)
             Card(
                 onClick = onNavigateToFriendsFeed,
-                shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF6366F1)),
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
+                    .border(1.dp, NightLifeStyle.Accent.copy(alpha = 0.55f), RoundedCornerShape(28.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Social", color = Color(0xFFE0E7FF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text("Where your friends are going", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Row(modifier = Modifier.padding(top = 8.dp)) {
-                        mockFriends.take(3).forEach { friend ->
+                    Text(stringResource(R.string.home_social_label), color = NightLifeStyle.CyanSoft, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.home_friends_going_title), color = NightLifeStyle.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    val checkedInFriends = remember(mockFriends, checkedInFriendNames) {
+                        mockFriends.filter { checkedInFriendNames.contains(it.name) }
+                    }
+                    val visibleCheckedInFriends = checkedInFriends.take(5)
+                    val shouldShowOverflowCount = checkedInFriends.size > 5
+
+                    Row(
+                        modifier = Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy((-12).dp)
+                    ) {
+                        visibleCheckedInFriends.forEach { friend ->
+                            AsyncImage(
+                                model = friend.avatarRes,
+                                contentDescription = friend.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(NightLifeStyle.MutedSurface)
+                                    .border(2.dp, NightLifeStyle.Cyan, CircleShape)
+                            )
+                        }
+
+                        if (shouldShowOverflowCount) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF94A3B8))
-                                    .border(2.dp, Color(0xFF6366F1), CircleShape)
-                                    .offset(x = (-12).dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, Color(0xFF6366F1), CircleShape)
-                                .background(Color(0xFF4F46E5)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("+5", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    .border(2.dp, NightLifeStyle.Cyan, CircleShape)
+                                    .background(NightLifeStyle.AccentDeep),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "5+",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -219,15 +265,18 @@ fun NightLifeHomeScreen(
             // Explore Map Card
             Card(
                 shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp)
                     .padding(horizontal = 16.dp)
+                    .border(1.dp, NightLifeStyle.Cyan.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     GoogleMap(
                         modifier = Modifier.fillMaxSize(),
                         cameraPositionState = cameraPositionState,
+                        properties = MapProperties(isMyLocationEnabled = locationPermissionGranted),
                         uiSettings = MapUiSettings(
                             zoomControlsEnabled = false,
                             scrollGesturesEnabled = false,
@@ -236,12 +285,13 @@ fun NightLifeHomeScreen(
                             rotationGesturesEnabled = false
                         )
                     ) {
-                        // Nashville pin on the mini-map
-                        Marker(
-                            state = MarkerState(position = defaultLocation),
-                            title = "Nashville Broadway",
-                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
-                        )
+                        if (locationPermissionGranted && hasResolvedHomeLocation && hasHomeLocation) {
+                            Marker(
+                                state = userLocationMarkerState,
+                                title = stringResource(R.string.home_current_location_marker_title),
+                                icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+                            )
+                        }
                     }
                     
                     // Transparent overlay to capture click events reliably
@@ -256,13 +306,22 @@ fun NightLifeHomeScreen(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(16.dp)
-                            .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(50))
+                            .background(NightLifeStyle.Surface.copy(alpha = 0.92f), RoundedCornerShape(50))
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Place, contentDescription = null, tint = Color(0xFF7C3AED), modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Place, contentDescription = null, tint = NightLifeStyle.Cyan, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Broadway, Nashville", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1E293B))
+                            Text(
+                                stringResource(
+                                    if (locationPermissionGranted && hasResolvedHomeLocation) {
+                                        if (hasHomeLocation) R.string.home_current_location_label else R.string.home_location_unavailable_label
+                                    } else R.string.home_location_unavailable_label
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = NightLifeStyle.TextPrimary
+                            )
                         }
                     }
                 }
@@ -272,10 +331,10 @@ fun NightLifeHomeScreen(
 
             // Top Spots RecyclerView equivalent
             Text(
-                "Top Spots Near You",
+                stringResource(R.string.home_top_spots_title),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF1E293B),
+                color = NightLifeStyle.TextPrimary,
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
             )
 
@@ -302,8 +361,10 @@ fun NightLifeHomeScreen(
                     ) {
                         Card(
                             shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = NightLifeStyle.CardSurface),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .border(1.dp, NightLifeStyle.Accent.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
                                 .clickable(enabled = !bar.venueId.isNullOrBlank()) {
                                     bar.venueId?.let(onOpenBarDetails)
                                 }
@@ -313,18 +374,26 @@ fun NightLifeHomeScreen(
                                     modifier = Modifier
                                         .size(96.dp)
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(Color(0xFFE2E8F0))
+                                        .background(NightLifeStyle.MutedSurface)
                                 ) {
+                                    if (!bar.taggedPostImageUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = bar.taggedPostImageUrl,
+                                            contentDescription = "${bar.name} tagged post",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    }
                                     Box(
                                         modifier = Modifier
-                                            .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(8.dp))
+                                            .background(NightLifeStyle.Surface.copy(alpha = 0.95f), RoundedCornerShape(8.dp))
                                             .padding(horizontal = 4.dp, vertical = 2.dp)
                                             .align(Alignment.TopStart)
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(12.dp))
+                                            Icon(Icons.Filled.Star, contentDescription = null, tint = NightLifeStyle.Warning, modifier = Modifier.size(12.dp))
                                             Spacer(modifier = Modifier.width(2.dp))
-                                            Text("${bar.rating}", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("${bar.rating}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
                                         }
                                     }
                                 }
@@ -333,23 +402,23 @@ fun NightLifeHomeScreen(
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(bar.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1E293B))
+                                        Text(bar.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NightLifeStyle.TextPrimary)
                                     }
                                     bar.friendCheckinSummary?.let { summary ->
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = summary,
                                             fontSize = 11.sp,
-                                            color = Color(0xFF475569),
+                                            color = NightLifeStyle.TextSecondary,
                                             fontWeight = FontWeight.Medium
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         bar.tags.forEach { tag ->
-                                            Text(tag, fontSize = 10.sp, color = Color(0xFF64748B),
+                                            Text(tag, fontSize = 10.sp, color = NightLifeStyle.CyanSoft,
                                                 modifier = Modifier
-                                                    .background(Color(0xFFF1F5F9), RoundedCornerShape(8.dp))
+                                                    .background(NightLifeStyle.MutedSurface, RoundedCornerShape(8.dp))
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -360,10 +429,16 @@ fun NightLifeHomeScreen(
                                             modifier = Modifier
                                                 .size(8.dp)
                                                 .clip(CircleShape)
-                                                .background(if (bar.status in listOf("Busy", "Very Busy")) Color(0xFF10B981) else Color(0xFFF59E0B))
+                                                .background(
+                                                    if (bar.status in listOf(VenueCrowdStatuses.BUSY, VenueCrowdStatuses.VERY_BUSY)) {
+                                                        NightLifeStyle.Success
+                                                    } else {
+                                                        NightLifeStyle.Warning
+                                                    }
+                                                )
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(bar.status, fontSize = 10.sp, color = Color(0xFF64748B))
+                                        Text(bar.status, fontSize = 10.sp, color = NightLifeStyle.TextSecondary)
                                     }
                                 }
                             }

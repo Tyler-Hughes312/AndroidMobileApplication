@@ -1,8 +1,14 @@
 package com.yourapp.repository
 
 import android.util.Log
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
+import com.yourapp.FirebaseFunctionPayloadFields
+import com.yourapp.FirebaseFunctionsNames
+import com.yourapp.FirestoreCollections
+import com.yourapp.FirestoreFields
+import com.yourapp.VenueDefaults
 import com.yourapp.model.FirestoreVenue
 import com.yourapp.model.Venue
 import kotlinx.coroutines.tasks.await
@@ -19,6 +25,8 @@ class VenueCacheRepository(
     private val refreshStateLock = Any()
     private val lastRefreshAttemptMs = mutableMapOf<String, Long>()
     private val refreshInFlight = mutableSetOf<String>()
+    private val viewportCacheLock = Any()
+    private val viewportVenueCache = mutableMapOf<String, List<Venue>>()
 
     suspend fun getVenuesForViewport(
         centerLat: Double,
@@ -31,17 +39,23 @@ class VenueCacheRepository(
     ): List<Venue> {
         val cityId = buildCityId(centerLat, centerLng)
         val viewportKey = buildViewportKey(centerLat, centerLng)
+        val cacheKey = "$cityId:$viewportKey"
         val viewportRadiusMeters = estimateViewportRadiusMeters(minLat, maxLat, minLng, maxLng, centerLat)
+        val cachedVenues = synchronized(viewportCacheLock) { viewportVenueCache[cacheKey] }
+        if (cachedVenues != null) {
+            Log.d(TAG, "cacheHit cityId=$cityId viewportKey=$viewportKey venues=${cachedVenues.size}")
+            return cachedVenues
+        }
         Log.d(
             TAG,
             "load cityId=$cityId viewportKey=$viewportKey center=($centerLat,$centerLng) bounds=[$minLat,$maxLat,$minLng,$maxLng] radiusM=$viewportRadiusMeters"
         )
-        val cityDoc = firestore.collection("city_cache").document(cityId).get().await()
+        val cityDoc = firestore.collection(FirestoreCollections.CITY_CACHE).document(cityId).get().await()
         val now = System.currentTimeMillis()
         val monthMs = 30L * 24L * 60L * 60L * 1000L
-        val lastRefreshedAt = cityDoc.getLong("lastRefreshedAt") ?: 0L
+        val lastRefreshedAt = cityDoc.getLong(FirestoreFields.LAST_REFRESHED_AT) ?: 0L
         val isStale = (now - lastRefreshedAt) > monthMs
-        val cityVenueCount = (cityDoc.getLong("venueCount") ?: -1L).toInt()
+        val cityVenueCount = (cityDoc.getLong(FirestoreFields.VENUE_COUNT) ?: -1L).toInt()
 
         var venues = queryBounds(cityId, minLat, maxLat, minLng, maxLng)
         Log.d(
@@ -56,28 +70,28 @@ class VenueCacheRepository(
             if (refreshStarted) {
                 runCatching {
                     functions
-                        .getHttpsCallable("refreshCityViewport")
+                        .getHttpsCallable(FirebaseFunctionsNames.REFRESH_CITY_VIEWPORT)
                         .call(
                             mapOf(
-                                "cityId" to cityId,
-                                "centerLat" to centerLat,
-                                "centerLng" to centerLng,
-                                "minLat" to minLat,
-                                "maxLat" to maxLat,
-                                "minLng" to minLng,
-                                "maxLng" to maxLng,
-                                "radiusMeters" to viewportRadiusMeters,
-                                "viewportKey" to viewportKey
+                                FirebaseFunctionPayloadFields.CITY_ID to cityId,
+                                FirebaseFunctionPayloadFields.CENTER_LATITUDE to centerLat,
+                                FirebaseFunctionPayloadFields.CENTER_LONGITUDE to centerLng,
+                                FirebaseFunctionPayloadFields.MIN_LATITUDE to minLat,
+                                FirebaseFunctionPayloadFields.MAX_LATITUDE to maxLat,
+                                FirebaseFunctionPayloadFields.MIN_LONGITUDE to minLng,
+                                FirebaseFunctionPayloadFields.MAX_LONGITUDE to maxLng,
+                                FirebaseFunctionPayloadFields.RADIUS_METERS to viewportRadiusMeters,
+                                FirebaseFunctionPayloadFields.VIEWPORT_KEY to viewportKey
                             )
                         )
                         .await()
                     Log.d(TAG, "refreshCityViewport success cityId=$cityId viewportKey=$viewportKey radiusM=$viewportRadiusMeters")
-                }.onFailure { err ->
+                }.onFailure { refreshError ->
                     Log.e(
                         TAG,
                         "refreshCityViewport failed (venues stay empty until this succeeds). " +
                             "Check: user signed in, Functions secret GOOGLE_PLACES_API_KEY, Places API (New) enabled on that key, redeploy functions.",
-                        err
+                        refreshError
                     )
                 }
                 endRefreshAttempt(cityId, viewportKey)
@@ -88,7 +102,11 @@ class VenueCacheRepository(
             Log.d(TAG, "postRefresh cityId=$cityId venues=${venues.size}")
         }
 
-        return venues.map { it.toVenue() }
+        val mappedVenues = venues.map { it.toVenue() }
+        synchronized(viewportCacheLock) {
+            viewportVenueCache[cacheKey] = mappedVenues
+        }
+        return mappedVenues
     }
 
     suspend fun syncToRoom(venues: List<Venue>, venueRepository: VenueRepository?) {
@@ -98,6 +116,36 @@ class VenueCacheRepository(
         }
     }
 
+    suspend fun getVenueById(venueId: String): Venue? {
+        if (venueId.isBlank()) return null
+        val venueDocument = runCatching {
+            firestore.collectionGroup(FirestoreCollections.VENUES)
+                .whereEqualTo(FieldPath.documentId(), venueId)
+                .limit(1)
+                .get()
+                .await()
+                .documents
+                .firstOrNull()
+        }.getOrNull() ?: return null
+        val cityId = venueDocument.reference.parent.parent?.id ?: return null
+        val longitude = venueDocument.getDouble(FirestoreFields.LONGITUDE) ?: return null
+        return FirestoreVenue(
+            id = venueDocument.id,
+            cityId = cityId,
+            cityName = venueDocument.getString(FirestoreFields.CITY_NAME) ?: "",
+            name = venueDocument.getString(FirestoreFields.NAME) ?: VenueDefaults.UNKNOWN_NAME,
+            latitude = venueDocument.getDouble(FirestoreFields.LATITUDE) ?: return null,
+            longitude = longitude,
+            address = venueDocument.getString(FirestoreFields.ADDRESS),
+            rating = venueDocument.getDouble(FirestoreFields.RATING),
+            userRatingCount = (venueDocument.getLong(FirestoreFields.USER_RATING_COUNT) ?: 0L).toInt(),
+            primaryType = venueDocument.getString(FirestoreFields.PRIMARY_TYPE),
+            types = (venueDocument.get(FirestoreFields.TYPES) as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList(),
+            updatedAt = venueDocument.getLong(FirestoreFields.UPDATED_AT) ?: 0L,
+            isNightlife = venueDocument.getBoolean(FirestoreFields.IS_NIGHTLIFE) ?: false
+        ).toVenue()
+    }
+
     private suspend fun queryBounds(
         cityId: String,
         minLat: Double,
@@ -105,32 +153,32 @@ class VenueCacheRepository(
         minLng: Double,
         maxLng: Double
     ): List<FirestoreVenue> {
-        val snap = firestore.collection("city_cache")
+        val venueQuerySnapshot = firestore.collection(FirestoreCollections.CITY_CACHE)
             .document(cityId)
-            .collection("venues")
-            .whereEqualTo("isNightlife", true)
-            .whereGreaterThanOrEqualTo("latitude", minLat)
-            .whereLessThanOrEqualTo("latitude", maxLat)
+            .collection(FirestoreCollections.VENUES)
+            .whereEqualTo(FirestoreFields.IS_NIGHTLIFE, true)
+            .whereGreaterThanOrEqualTo(FirestoreFields.LATITUDE, minLat)
+            .whereLessThanOrEqualTo(FirestoreFields.LATITUDE, maxLat)
             .get()
             .await()
 
-        return snap.documents.mapNotNull { doc ->
-            val lng = doc.getDouble("longitude") ?: return@mapNotNull null
-            if (lng < minLng || lng > maxLng) return@mapNotNull null
+        return venueQuerySnapshot.documents.mapNotNull { venueDocument ->
+            val longitude = venueDocument.getDouble(FirestoreFields.LONGITUDE) ?: return@mapNotNull null
+            if (longitude < minLng || longitude > maxLng) return@mapNotNull null
             FirestoreVenue(
-                id = doc.id,
+                id = venueDocument.id,
                 cityId = cityId,
-                cityName = doc.getString("cityName") ?: "",
-                name = doc.getString("name") ?: "Unknown",
-                latitude = doc.getDouble("latitude") ?: return@mapNotNull null,
-                longitude = lng,
-                address = doc.getString("address"),
-                rating = doc.getDouble("rating"),
-                userRatingCount = (doc.getLong("userRatingCount") ?: 0L).toInt(),
-                primaryType = doc.getString("primaryType"),
-                types = (doc.get("types") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList(),
-                updatedAt = doc.getLong("updatedAt") ?: 0L,
-                isNightlife = doc.getBoolean("isNightlife") ?: false
+                cityName = venueDocument.getString(FirestoreFields.CITY_NAME) ?: "",
+                name = venueDocument.getString(FirestoreFields.NAME) ?: VenueDefaults.UNKNOWN_NAME,
+                latitude = venueDocument.getDouble(FirestoreFields.LATITUDE) ?: return@mapNotNull null,
+                longitude = longitude,
+                address = venueDocument.getString(FirestoreFields.ADDRESS),
+                rating = venueDocument.getDouble(FirestoreFields.RATING),
+                userRatingCount = (venueDocument.getLong(FirestoreFields.USER_RATING_COUNT) ?: 0L).toInt(),
+                primaryType = venueDocument.getString(FirestoreFields.PRIMARY_TYPE),
+                types = (venueDocument.get(FirestoreFields.TYPES) as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList(),
+                updatedAt = venueDocument.getLong(FirestoreFields.UPDATED_AT) ?: 0L,
+                isNightlife = venueDocument.getBoolean(FirestoreFields.IS_NIGHTLIFE) ?: false
             )
         }
     }

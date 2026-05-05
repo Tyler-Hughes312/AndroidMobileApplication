@@ -15,6 +15,7 @@ package com.yourapp
 
 import android.os.Bundle
 import android.net.Uri
+import android.util.Patterns
 import androidx.activity.result.ActivityResult
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,7 +29,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,20 +41,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
+import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
@@ -68,6 +90,7 @@ import com.yourapp.model.User
 import com.yourapp.model.Going
 import com.yourapp.model.Activity
 import com.yourapp.ui.theme.AndroidNightlifeAppTheme
+import com.yourapp.ui.theme.NightLifeStyle
 import com.yourapp.viewmodel.MapViewModel
 import com.yourapp.viewmodel.MapViewModelFactory
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +112,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             AndroidNightlifeAppTheme(dynamicColor = false) {
                 var signedInUserId by remember { mutableStateOf<String?>(null) }
+                var hasCheckedSavedSession by remember { mutableStateOf(false) }
                 var currentPage by remember { mutableStateOf(0) }
                 var selectedChatThreadId by remember { mutableStateOf<Long?>(null) }
                 var showFriendsFeed by remember { mutableStateOf(false) }
@@ -103,6 +127,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(firebaseAuth) {
                     // Restore persisted Firebase session so users don't need to sign in again each launch.
                     signedInUserId = restoreSessionUserId(firebaseAuth.currentUser)
+                    hasCheckedSavedSession = true
                 }
 
                 DisposableEffect(firebaseAuth) {
@@ -110,6 +135,7 @@ class MainActivity : ComponentActivity() {
                         val user = auth.currentUser
                         if (user == null) {
                             signedInUserId = null
+                            hasCheckedSavedSession = true
                             currentPage = 0
                             selectedChatThreadId = null
                             showFriendsFeed = false
@@ -121,8 +147,10 @@ class MainActivity : ComponentActivity() {
                                 val restoredUserId = restoreSessionUserId(user)
                                 if (restoredUserId != null) {
                                     signedInUserId = restoredUserId
+                                    hasCheckedSavedSession = true
                                 } else {
                                     auth.signOut()
+                                    hasCheckedSavedSession = true
                                 }
                             }
                         }
@@ -131,7 +159,13 @@ class MainActivity : ComponentActivity() {
                     onDispose { firebaseAuth.removeAuthStateListener(listener) }
                 }
 
-                if (signedInUserId == null) {
+                if (!hasCheckedSavedSession) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(NightLifeStyle.ScreenBackground)
+                    )
+                } else if (signedInUserId == null) {
                     NightLifeAuthScreen(
                         onSignedIn = { userId ->
                             signedInUserId = userId
@@ -145,36 +179,101 @@ class MainActivity : ComponentActivity() {
                     )
                 } else AppDataProvider(activeUserId = signedInUserId, refreshKey = settingsRefreshKey) {
                     val appData = LocalAppData.current
+                    val nightlifeApplication = application as? NightlifeApplication
                     val mapViewModel: MapViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                         factory = MapViewModelFactory(application)
                     )
                     val mapVenues by mapViewModel.venues.collectAsState()
                     val friendCheckinsByVenueId = appData.friendCheckinsByVenueId
+                    val checkedInFriendNames = friendCheckinsByVenueId.values.flatten().toSet()
                     val totalGoingByVenueId = appData.totalGoingByVenueId
                     val selectedBarVenue = (if (mapVenues.isNotEmpty()) mapVenues else appData.venues)
                         .firstOrNull { it.id == selectedBarVenueId }
-                    val barsFromDb = appData.venues
+                    val resolvedSelectedBarVenue by androidx.compose.runtime.produceState<com.yourapp.model.Venue?>(
+                        initialValue = selectedBarVenue,
+                        selectedBarVenueId,
+                        appData.venues,
+                        mapVenues,
+                        settingsRefreshKey
+                    ) {
+                        value = withContext(Dispatchers.IO) {
+                            val venueId = selectedBarVenueId ?: return@withContext null
+                            selectedBarVenue
+                                ?: appData.venues.firstOrNull { it.id == venueId }
+                                ?: mapVenues.firstOrNull { it.id == venueId }
+                                ?: nightlifeApplication?.venueRepository?.getById(venueId)
+                                ?: nightlifeApplication?.venueCacheRepository?.getVenueById(venueId)
+                                ?: nightlifeApplication?.activityRepository?.getLatestVenueNameByVenueId(venueId)?.let { venueName ->
+                                    com.yourapp.model.Venue(
+                                        id = venueId,
+                                        name = venueName,
+                                        latitude = 0.0,
+                                        longitude = 0.0,
+                                        address = null,
+                                        rating = null,
+                                        userRatingCount = null,
+                                        type = "Bar",
+                                        types = null,
+                                        lastUpdated = System.currentTimeMillis()
+                                    )
+                                }
+                                ?: nightlifeApplication?.goingRepository?.getCurrentNightAll()
+                                    ?.firstOrNull { it.venueId == venueId }
+                                    ?.let { going ->
+                                        com.yourapp.model.Venue(
+                                            id = going.venueId,
+                                            name = going.venueName?.takeIf { it.isNotBlank() } ?: "Unknown bar",
+                                            latitude = 0.0,
+                                            longitude = 0.0,
+                                            address = null,
+                                            rating = null,
+                                            userRatingCount = null,
+                                            type = "Bar",
+                                            types = null,
+                                            lastUpdated = going.createdAt
+                                        )
+                                    }
+                        }
+                    }
+                    val venueSourceForHome = if (mapVenues.isNotEmpty()) mapVenues else appData.venues
+                    val taggedPostCoverByVenueId by androidx.compose.runtime.produceState<Map<String, String?>>(
+                        initialValue = emptyMap(),
+                        venueSourceForHome,
+                        settingsRefreshKey
+                    ) {
+                        value = withContext(Dispatchers.IO) {
+                            val profilePostRepository = nightlifeApplication?.profilePostRepository
+                                ?: return@withContext emptyMap()
+                            val taggedPostsWithCover = profilePostRepository.getAllPostsWithCover()
+                            taggedPostCoverByVenueId(
+                                posts = taggedPostsWithCover,
+                                venues = venueSourceForHome
+                            )
+                        }
+                    }
+                    val barsFromDb = venueSourceForHome
                         .sortedByDescending { totalGoingByVenueId[it.id] ?: 0 }
-                        .mapIndexed { i, v ->
+                        .mapIndexed { venueIndex, venue ->
                         val checkinSummary = formatFriendCheckinSummary(
-                            friendCheckinsByVenueId[v.id].orEmpty()
+                            friendCheckinsByVenueId[venue.id].orEmpty()
                         )
                         Bar(
-                            id = i,
-                            venueId = v.id,
-                            name = v.name,
+                            id = venueIndex,
+                            venueId = venue.id,
+                            name = venue.name,
                             imageRes = R.drawable.map_placeholder,
-                            rating = 0.0,
-                            distance = v.address ?: "",
-                            tags = listOf(v.type),
+                            taggedPostImageUrl = taggedPostCoverByVenueId[venue.id],
+                            rating = venue.rating ?: 0.0,
+                            distance = venue.address ?: "",
+                            tags = listOf(venue.type),
                             status = "",
                             friendCheckinSummary = checkinSummary
                         )
                     }
-                    val friendsFromDb = appData.friends.mapIndexed { i, u ->
+                    val friendsFromDb = appData.friends.mapIndexed { friendIndex, friendUser ->
                         Friend(
-                            id = i,
-                            name = u.displayName ?: u.email.substringBefore("@"),
+                            id = friendIndex,
+                            name = friendUser.displayName ?: friendUser.email.substringBefore("@"),
                             avatarRes = R.drawable.ic_avatar_placeholder
                         )
                     }
@@ -231,12 +330,16 @@ class MainActivity : ComponentActivity() {
                                     selectedProfileSubScreen = ProfileSubScreen.None
                                     selectedProfileUserId = userId
                                 },
+                                onOpenBarDetails = { venueId ->
+                                    selectedBarVenueId = venueId
+                                },
                                 onBack = { showFriendsFeed = false }
                             )
                         } else {
                             NightLifeHomeScreen(
                                 mockBars = bars,
                                 mockFriends = friends,
+                                checkedInFriendNames = checkedInFriendNames,
                                 mapImageRes = R.drawable.map_placeholder,
                                 currentPage = currentPage,
                                 onNavigateToHome = { },
@@ -245,6 +348,7 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToMap = { currentPage = 2; showFriendsFeed = false; selectedProfileSubScreen = ProfileSubScreen.None },
                                 onNavigateToStore = { currentPage = 3; showFriendsFeed = false; selectedProfileSubScreen = ProfileSubScreen.None },
                                 onOpenSettings = { showSettings = true },
+                                onMiniMapViewportChanged = mapViewModel::onViewportIdle,
                                 onOpenBarDetails = { venueId ->
                                     selectedBarVenueId = venueId
                                 },
@@ -457,9 +561,9 @@ class MainActivity : ComponentActivity() {
                     }
                     }
 
-                    if (selectedBarVenue != null) {
+                    if (resolvedSelectedBarVenue != null) {
                         BarDetailsBottomSheet(
-                            venue = selectedBarVenue,
+                            venue = resolvedSelectedBarVenue!!,
                             onDismiss = { selectedBarVenueId = null },
                             onOpenTickets = {
                                 selectedBarVenueId = null
@@ -469,14 +573,19 @@ class MainActivity : ComponentActivity() {
                             },
                             onCheckIn = { venue ->
                                 val userId = currentUserId ?: return@BarDetailsBottomSheet
-                                val app = application as? NightlifeApplication ?: return@BarDetailsBottomSheet
+                                val nightlifeApplication = application as? NightlifeApplication ?: return@BarDetailsBottomSheet
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         val now = System.currentTimeMillis()
                                         runCatching {
-                                            app.venueRepository.add(venue)
-                                            app.goingRepository.checkIn(userId = userId, venueId = venue.id, createdAt = now)
-                                            app.activityRepository.add(
+                                            nightlifeApplication.venueRepository.add(venue)
+                                            nightlifeApplication.goingRepository.checkIn(
+                                                userId = userId,
+                                                venueId = venue.id,
+                                                venueName = venue.name,
+                                                createdAt = now
+                                            )
+                                            nightlifeApplication.activityRepository.add(
                                                 Activity(
                                                     authorId = userId,
                                                     text = "is going to ${venue.name}",
@@ -493,11 +602,11 @@ class MainActivity : ComponentActivity() {
                             },
                             onCheckOut = { venue ->
                                 val userId = currentUserId ?: return@BarDetailsBottomSheet
-                                val app = application as? NightlifeApplication ?: return@BarDetailsBottomSheet
+                                val nightlifeApplication = application as? NightlifeApplication ?: return@BarDetailsBottomSheet
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         runCatching {
-                                            app.goingRepository.checkOut(userId = userId, venueId = venue.id)
+                                            nightlifeApplication.goingRepository.checkOut(userId = userId, venueId = venue.id)
                                         }
                                     }
                                     settingsRefreshKey += 1
@@ -527,13 +636,13 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(activeUserId, refreshKey) {
             withContext(Dispatchers.IO) {
                 try {
-                    val app = context.applicationContext as? NightlifeApplication
+                    val nightlifeApplication = context.applicationContext as? NightlifeApplication
                     val firestore = FirebaseFirestore.getInstance()
                     val currentUser = if (!activeUserId.isNullOrBlank()) {
                         val remoteCurrentDoc = runCatching {
                             Tasks.await(
-                                firestore.collection("users")
-                                    .whereEqualTo("localUserId", activeUserId)
+                                firestore.collection(FirestoreCollections.USERS)
+                                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, activeUserId)
                                     .limit(1)
                                     .get()
                             ).documents.firstOrNull()
@@ -541,7 +650,7 @@ class MainActivity : ComponentActivity() {
                         val directCurrentDoc = if (remoteCurrentDoc != null) {
                             remoteCurrentDoc
                         } else {
-                            runCatching { Tasks.await(firestore.collection("users").document(activeUserId).get()) }
+                            runCatching { Tasks.await(firestore.collection(FirestoreCollections.USERS).document(activeUserId).get()) }
                                 .getOrNull()
                                 ?.takeIf { it.exists() }
                         }
@@ -551,27 +660,36 @@ class MainActivity : ComponentActivity() {
                     }
                     // Firebase is source of truth for auth/social; Room powers local venue/store cache.
                     val venues = runCatching {
-                        app?.venueRepository?.getAll() ?: emptyList()
+                        nightlifeApplication?.venueRepository?.getAll() ?: emptyList()
                     }.getOrElse { emptyList() }
                     val ticketListings = runCatching {
-                        app?.ticketListingRepository?.getAll() ?: emptyList()
+                        nightlifeApplication?.ticketListingRepository?.getAll() ?: emptyList()
                     }.getOrElse { emptyList() }
                     val friends = if (currentUser != null) {
                         val currentUserIds = mutableSetOf(currentUser.id)
                         runCatching {
                             Tasks.await(
-                                firestore.collection("users")
-                                    .whereEqualTo("localUserId", currentUser.id)
+                                firestore.collection(FirestoreCollections.USERS)
+                                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, currentUser.id)
                                     .limit(1)
                                     .get()
                             ).documents.firstOrNull()
                         }.getOrNull()?.let { currentUserIds += it.id }
 
-                        val firebaseFriendships = currentUserIds.flatMap { userId ->
+                        val outgoingFriendshipDocs = currentUserIds.flatMap { userId ->
                             runCatching {
                                 Tasks.await(
-                                    firestore.collection("friendships")
-                                        .whereEqualTo("userId", userId)
+                                    firestore.collection(FirestoreCollections.FRIENDSHIPS)
+                                        .whereEqualTo(FirestoreFields.USER_ID, userId)
+                                        .get()
+                                ).documents
+                            }.getOrDefault(emptyList())
+                        }
+                        val incomingFriendshipDocs = currentUserIds.flatMap { userId ->
+                            runCatching {
+                                Tasks.await(
+                                    firestore.collection(FirestoreCollections.FRIENDSHIPS)
+                                        .whereEqualTo(FirestoreFields.FRIEND_ID, userId)
                                         .get()
                                 ).documents
                             }.getOrDefault(emptyList())
@@ -580,45 +698,57 @@ class MainActivity : ComponentActivity() {
                         val acceptedRequestTargets = currentUserIds.flatMap { userId ->
                             runCatching {
                                 Tasks.await(
-                                    firestore.collection("friend_requests")
-                                        .whereEqualTo("fromUserId", userId)
-                                        .whereEqualTo("accepted", true)
+                                    firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
+                                        .whereEqualTo(FirestoreFields.FROM_USER_ID, userId)
+                                        .whereEqualTo(FirestoreFields.ACCEPTED, true)
                                         .get()
-                                ).documents.mapNotNull { it.getString("toUserId") }
+                                ).documents.mapNotNull { it.getString(FirestoreFields.TO_USER_ID) }
+                            }.getOrDefault(emptyList())
+                        }
+                        val acceptedRequestSources = currentUserIds.flatMap { userId ->
+                            runCatching {
+                                Tasks.await(
+                                    firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
+                                        .whereEqualTo(FirestoreFields.TO_USER_ID, userId)
+                                        .whereEqualTo(FirestoreFields.ACCEPTED, true)
+                                        .get()
+                                ).documents.mapNotNull { it.getString(FirestoreFields.FROM_USER_ID) }
                             }.getOrDefault(emptyList())
                         }
 
-                        val friendIds = (
-                            firebaseFriendships.mapNotNull { it.getString("friendId") } +
-                                acceptedRequestTargets
-                            ).distinct()
+                        val friendIds = mergeFriendIdentityIds(
+                            outgoingFriendIds = outgoingFriendshipDocs.mapNotNull { it.getString(FirestoreFields.FRIEND_ID) },
+                            incomingFriendIds = incomingFriendshipDocs.mapNotNull { it.getString(FirestoreFields.USER_ID) },
+                            acceptedRequestTargets = acceptedRequestTargets,
+                            acceptedRequestSources = acceptedRequestSources
+                        )
                         friendIds.mapNotNull { friendId ->
                             val remoteFriendByLocalId = runCatching {
                                 Tasks.await(
-                                    firestore.collection("users")
-                                        .whereEqualTo("localUserId", friendId)
+                                    firestore.collection(FirestoreCollections.USERS)
+                                        .whereEqualTo(FirestoreFields.LOCAL_USER_ID, friendId)
                                         .limit(1)
                                         .get()
                                 ).documents.firstOrNull()
                             }.getOrNull()
                             val remoteFriendDoc = remoteFriendByLocalId ?: runCatching {
-                                Tasks.await(firestore.collection("users").document(friendId).get())
+                                Tasks.await(firestore.collection(FirestoreCollections.USERS).document(friendId).get())
                             }.getOrNull()?.takeIf { it.exists() }
                             remoteFriendDoc?.let { mapFirestoreUserToLocalUser(it, friendId) }
                         }
                     } else emptyList()
                     val myTickets = if (currentUser != null) {
                         runCatching {
-                            app?.ticketRepository?.getByUserId(currentUser.id) ?: emptyList()
+                            nightlifeApplication?.ticketRepository?.getByUserId(currentUser.id) ?: emptyList()
                         }.getOrElse { emptyList() }
                     } else emptyList()
                     val currentUserTonightVenueId = if (currentUser != null) {
                         runCatching {
-                            app?.goingRepository?.getCurrentNightByUserId(currentUser.id)?.venueId
+                            nightlifeApplication?.goingRepository?.getCurrentNightByUserId(currentUser.id)?.venueId
                         }.getOrNull()
                     } else null
                     val tonightGoings = runCatching {
-                        app?.goingRepository?.getCurrentNightAll().orEmpty()
+                        nightlifeApplication?.goingRepository?.getCurrentNightAll().orEmpty()
                     }.getOrElse { emptyList() }
                     val friendCheckinsByVenueId = if (currentUser != null) {
                         val friendNameById = friends.associate { friend ->
@@ -651,18 +781,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun mapFirestoreUserToLocalUser(
-        doc: com.google.firebase.firestore.DocumentSnapshot,
+        userDocumentSnapshot: com.google.firebase.firestore.DocumentSnapshot,
         fallbackLocalUserId: String
     ): User? {
-        val localUserId = doc.getString("localUserId") ?: fallbackLocalUserId
-        val email = doc.getString("email") ?: return null
-        val displayName = doc.getString("displayName")
-        val bio = doc.getString("bio")
-        val avatarUrl = doc.getString("avatarUrl")
-        val isPrivate = doc.getBoolean("isPrivate") ?: true
-        val userType = doc.getString("userType") ?: "standard"
-        val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
-        val updatedAt = doc.getLong("updatedAt")
+        val localUserId = userDocumentSnapshot.getString(FirestoreFields.LOCAL_USER_ID) ?: fallbackLocalUserId
+        val email = userDocumentSnapshot.getString(FirestoreFields.EMAIL) ?: return null
+        val displayName = userDocumentSnapshot.getString(FirestoreFields.DISPLAY_NAME)
+        val bio = userDocumentSnapshot.getString(FirestoreFields.BIO)
+        val avatarUrl = userDocumentSnapshot.getString(FirestoreFields.AVATAR_URL)
+        val isPrivate = userDocumentSnapshot.getBoolean(FirestoreFields.IS_PRIVATE) ?: true
+        val userType = userDocumentSnapshot.getString(FirestoreFields.USER_TYPE) ?: AuthDefaults.STANDARD_USER_TYPE
+        val createdAt = userDocumentSnapshot.getLong(FirestoreFields.CREATED_AT) ?: System.currentTimeMillis()
+        val updatedAt = userDocumentSnapshot.getLong(FirestoreFields.UPDATED_AT)
         return User(
             id = localUserId,
             email = email,
@@ -692,16 +822,22 @@ class MainActivity : ComponentActivity() {
         onSignedIn: (String) -> Unit
     ) {
         val context = LocalContext.current
+        val activity = context as ComponentActivity
         val firebaseAuth = FirebaseAuth.getInstance()
         val firestore = FirebaseFirestore.getInstance()
         val firebaseStorage = FirebaseStorage.getInstance()
         val scope = androidx.compose.runtime.rememberCoroutineScope()
-        val googleSignInClient = remember {
-            buildGoogleSignInClient(context)
+        val googleSignInClient = remember(activity) {
+            buildGoogleSignInClient(activity)
         }
         var isRegisterMode by remember { mutableStateOf(false) }
         var email by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
+        var confirmPassword by remember { mutableStateOf("") }
+        var isPasswordVisible by remember { mutableStateOf(false) }
+        var isConfirmPasswordVisible by remember { mutableStateOf(false) }
+        var hasPasswordFieldBeenFocused by remember { mutableStateOf(false) }
+        var isPrivateAccount by remember { mutableStateOf(false) }
         var displayName by remember { mutableStateOf("") }
         var bio by remember { mutableStateOf("") }
         var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
@@ -736,42 +872,122 @@ class MainActivity : ComponentActivity() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(NightLifeStyle.ScreenBackground)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = if (isRegisterMode) "Create account" else "Sign in",
                 fontWeight = FontWeight.Bold,
-                fontSize = 24.sp
+                fontSize = 24.sp,
+                color = NightLifeStyle.TextPrimary
             )
             Spacer(modifier = Modifier.height(16.dp))
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
                 label = { Text("Email") },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                colors = nightlifeAuthTextFieldColors()
             )
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
                 label = { Text("Password") },
-                modifier = Modifier.fillMaxWidth()
+                visualTransformation = if (isPasswordVisible) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation(mask = '*')
+                },
+                trailingIcon = {
+                    IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
+                        Icon(
+                            imageVector = if (isPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (isPasswordVisible) "Hide password" else "Show password",
+                            tint = NightLifeStyle.TextSecondary
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focusState ->
+                        if (focusState.isFocused) hasPasswordFieldBeenFocused = true
+                    },
+                colors = nightlifeAuthTextFieldColors()
             )
+            if (isRegisterMode && (hasPasswordFieldBeenFocused || password.isNotBlank())) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = AuthMessages.WEAK_PASSWORD,
+                    color = if (isValidRegistrationPassword(password)) NightLifeStyle.Success else NightLifeStyle.Warning,
+                    fontSize = 12.sp
+                )
+            }
             if (isRegisterMode) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it },
+                    label = { Text("Confirm password") },
+                    visualTransformation = if (isConfirmPasswordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation(mask = '*')
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { isConfirmPasswordVisible = !isConfirmPasswordVisible }) {
+                            Icon(
+                                imageVector = if (isConfirmPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (isConfirmPasswordVisible) "Hide password" else "Show password",
+                                tint = NightLifeStyle.TextSecondary
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = nightlifeAuthTextFieldColors()
+                )
+                if (confirmPassword.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (confirmPassword == password) "Passwords match." else AuthMessages.PASSWORDS_DO_NOT_MATCH,
+                        color = if (confirmPassword == password) NightLifeStyle.Success else NightLifeStyle.Warning,
+                        fontSize = 12.sp
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it },
                     label = { Text("Display name (optional)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = nightlifeAuthTextFieldColors()
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = bio,
-                    onValueChange = { bio = it },
+                    onValueChange = { bio = it.take(AuthDefaults.MAX_BIO_CHARACTERS) },
                     label = { Text("Bio (optional)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = nightlifeAuthTextFieldColors(),
+                    supportingText = {
+                        Text(
+                            text = "${bio.length}/${AuthDefaults.MAX_BIO_CHARACTERS}",
+                            color = NightLifeStyle.TextSecondary
+                        )
+                    }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = if (isPrivateAccount) "Private account (followers only)" else "Public account",
+                    color = NightLifeStyle.TextSecondary,
+                    fontSize = 13.sp
+                )
+                Switch(
+                    checked = isPrivateAccount,
+                    onCheckedChange = { isPrivateAccount = it },
+                    colors = nightlifeAuthSwitchColors()
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
@@ -782,18 +998,23 @@ class MainActivity : ComponentActivity() {
                             )
                         )
                     },
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (selectedPhotoUri == null) "Add profile photo" else "Change profile photo")
                 }
                 if (selectedPhotoUri != null) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Profile photo selected")
+                    Text("Profile photo selected", color = NightLifeStyle.TextSecondary)
                 }
             }
             error?.let {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(text = it)
+                Text(
+                    text = it,
+                    color = NightLifeStyle.Warning,
+                    fontSize = 13.sp
+                )
             }
             Spacer(modifier = Modifier.height(16.dp))
             Button(
@@ -801,11 +1022,19 @@ class MainActivity : ComponentActivity() {
                     val normalizedEmail = email.trim().lowercase()
                     val typedPassword = password
                     if (normalizedEmail.isBlank() || typedPassword.isBlank()) {
-                        error = "Email and password are required."
+                        error = AuthMessages.EMAIL_AND_PASSWORD_REQUIRED
                         return@Button
                     }
-                    if (typedPassword.length < 6) {
-                        error = "Password must be at least 6 characters."
+                    if (!isValidEmailAddress(normalizedEmail)) {
+                        error = AuthMessages.INVALID_EMAIL_ADDRESS
+                        return@Button
+                    }
+                    if (isRegisterMode && !isValidRegistrationPassword(typedPassword)) {
+                        error = AuthMessages.WEAK_PASSWORD
+                        return@Button
+                    }
+                    if (isRegisterMode && typedPassword != confirmPassword) {
+                        error = AuthMessages.PASSWORDS_DO_NOT_MATCH
                         return@Button
                     }
                     scope.launch {
@@ -818,36 +1047,36 @@ class MainActivity : ComponentActivity() {
                                             typedPassword
                                         )
                                     )
-                                    val firebaseUid = firebaseAuth.currentUser?.uid
-                                        ?: return@withContext AuthResult.Error("Account created but no Firebase user found.")
-                                    val localUserId = uuidFromFirebaseUid(firebaseUid)
+                                    val firebaseUserId = firebaseAuth.currentUser?.uid
+                                        ?: return@withContext AuthResult.Error(AuthMessages.ACCOUNT_CREATED_NO_FIREBASE_USER)
+                                    val localUserId = uuidFromFirebaseUserId(firebaseUserId)
                                     val now = System.currentTimeMillis()
                                     val normalizedDisplayName = displayName.trim().takeIf { it.isNotBlank() }
-                                    val normalizedBio = bio.trim().takeIf { it.isNotBlank() }
+                                    val normalizedBio = bio.trim().take(AuthDefaults.MAX_BIO_CHARACTERS).takeIf { it.isNotBlank() }
                                     val avatarUrl = selectedPhotoUri?.let { uri ->
                                         val avatarBytes = readUriBytes(context, uri) ?: return@let null
                                         uploadAuthAvatarToStorage(
                                             firebaseStorage = firebaseStorage,
                                             photoBytes = avatarBytes,
-                                            firebaseUid = firebaseUid
+                                            firebaseUserId = firebaseUserId
                                         )
                                     }
                                     try {
                                         Tasks.await(
-                                            firestore.collection("users")
-                                                .document(firebaseUid)
+                                            firestore.collection(FirestoreCollections.USERS)
+                                                .document(firebaseUserId)
                                                 .set(
                                                     mapOf(
-                                                        "firebaseUid" to firebaseUid,
-                                                        "localUserId" to localUserId.toString(),
-                                                        "email" to normalizedEmail,
-                                                        "displayName" to normalizedDisplayName,
-                                                        "bio" to normalizedBio,
-                                                        "avatarUrl" to avatarUrl,
-                                                        "isPrivate" to true,
-                                                        "userType" to "standard",
-                                                        "createdAt" to now,
-                                                        "updatedAt" to now
+                                                        FirestoreFields.FIREBASE_UID to firebaseUserId,
+                                                        FirestoreFields.LOCAL_USER_ID to localUserId.toString(),
+                                                        FirestoreFields.EMAIL to normalizedEmail,
+                                                        FirestoreFields.DISPLAY_NAME to normalizedDisplayName,
+                                                        FirestoreFields.BIO to normalizedBio,
+                                                        FirestoreFields.AVATAR_URL to avatarUrl,
+                                                        FirestoreFields.IS_PRIVATE to isPrivateAccount,
+                                                        FirestoreFields.USER_TYPE to AuthDefaults.STANDARD_USER_TYPE,
+                                                        FirestoreFields.CREATED_AT to now,
+                                                        FirestoreFields.UPDATED_AT to now
                                                     )
                                                 )
                                         )
@@ -856,12 +1085,24 @@ class MainActivity : ComponentActivity() {
                                     }
 
                                     AuthResult.Success(localUserId.toString())
-                                } catch (e: FirebaseAuthUserCollisionException) {
-                                    AuthResult.Error("Email already in use.")
-                                } catch (e: FirebaseAuthWeakPasswordException) {
-                                    AuthResult.Error("Password is too weak.")
-                                } catch (e: Exception) {
-                                    AuthResult.Error(e.message ?: "Could not create account.")
+                                } catch (collisionError: FirebaseAuthUserCollisionException) {
+                                    AuthResult.Error(AuthMessages.EMAIL_ALREADY_IN_USE)
+                                } catch (weakPasswordError: FirebaseAuthWeakPasswordException) {
+                                    AuthResult.Error(AuthMessages.WEAK_PASSWORD)
+                                } catch (invalidCredentialsError: FirebaseAuthInvalidCredentialsException) {
+                                    AuthResult.Error(
+                                        if (invalidCredentialsError.errorCode == FirebaseAuthErrorCodes.INVALID_EMAIL) {
+                                            AuthMessages.INVALID_EMAIL_ADDRESS
+                                        } else {
+                                            AuthMessages.CREATE_ACCOUNT_FAILED
+                                        }
+                                    )
+                                } catch (networkError: FirebaseNetworkException) {
+                                    AuthResult.Error(AuthMessages.NETWORK_ERROR)
+                                } catch (authError: FirebaseAuthException) {
+                                    AuthResult.Error(registrationAuthErrorMessage(authError))
+                                } catch (registrationError: Exception) {
+                                    AuthResult.Error(AuthMessages.CREATE_ACCOUNT_FAILED)
                                 }
                             }
                             when (registerResult) {
@@ -883,39 +1124,48 @@ class MainActivity : ComponentActivity() {
                                             typedPassword
                                         )
                                     )
-                                    val firebaseUid = firebaseAuth.currentUser?.uid
-                                        ?: return@withContext AuthResult.Error("No Firebase user found.")
-                                    val localUserId = uuidFromFirebaseUid(firebaseUid)
+                                    val firebaseUserId = firebaseAuth.currentUser?.uid
+                                        ?: return@withContext AuthResult.Error(AuthMessages.NO_FIREBASE_USER_FOUND)
+                                    val localUserId = uuidFromFirebaseUserId(firebaseUserId)
                                     val now = System.currentTimeMillis()
                                     val userDoc = try {
                                         Tasks.await(
-                                            firestore.collection("users")
-                                                .document(firebaseUid)
+                                            firestore.collection(FirestoreCollections.USERS)
+                                                .document(firebaseUserId)
                                                 .get()
                                         )
                                     } catch (_: Exception) {
                                         null
                                     }
-                                    val firestoreDisplayName = userDoc?.getString("displayName")
-                                    val firestoreBio = userDoc?.getString("bio")
-                                    val firestoreAvatarUrl = userDoc?.getString("avatarUrl")
-                                    val firestoreIsPrivate = userDoc?.getBoolean("isPrivate") ?: true
-                                    val firestoreUserType = userDoc?.getString("userType") ?: "standard"
-                                    val firestoreEmail = userDoc?.getString("email") ?: normalizedEmail
+                                    val firestoreDisplayName = userDoc?.getString(FirestoreFields.DISPLAY_NAME)
+                                    val firestoreBio = userDoc?.getString(FirestoreFields.BIO)
+                                    val firestoreAvatarUrl = userDoc?.getString(FirestoreFields.AVATAR_URL)
+                                    val firestoreIsPrivate = userDoc?.getBoolean(FirestoreFields.IS_PRIVATE) ?: true
+                                    val firestoreUserType = userDoc?.getString(FirestoreFields.USER_TYPE) ?: AuthDefaults.STANDARD_USER_TYPE
+                                    val firestoreEmail = userDoc?.getString(FirestoreFields.EMAIL) ?: normalizedEmail
                                     AuthResult.Success(localUserId.toString())
-                                } catch (e: FirebaseAuthInvalidUserException) {
-                                    val message = when (e.errorCode) {
-                                        "ERROR_USER_NOT_FOUND" -> "No account found for that email."
-                                        "ERROR_USER_DISABLED" -> "This account is disabled."
-                                        else -> "Could not sign in to this account."
+                                } catch (invalidUserError: FirebaseAuthInvalidUserException) {
+                                    val message = when (invalidUserError.errorCode) {
+                                        FirebaseAuthErrorCodes.USER_NOT_FOUND -> AuthMessages.NO_ACCOUNT_FOUND
+                                        FirebaseAuthErrorCodes.USER_DISABLED -> AuthMessages.ACCOUNT_DISABLED
+                                        else -> AuthMessages.SIGN_IN_ACCOUNT_FAILED
                                     }
                                     AuthResult.Error(message)
-                                } catch (e: FirebaseAuthInvalidCredentialsException) {
-                                    AuthResult.Error("Incorrect email or password.")
-                                } catch (e: FirebaseNetworkException) {
-                                    AuthResult.Error("Network error. Check internet and try again.")
-                                } catch (e: Exception) {
-                                    AuthResult.Error(e.message ?: "Sign-in failed.")
+                                } catch (invalidCredentialsError: FirebaseAuthInvalidCredentialsException) {
+                                    val emailExists = runCatching { isEmailRegistered(firestore, normalizedEmail) }.getOrDefault(true)
+                                    AuthResult.Error(
+                                        if (emailExists) {
+                                            signInAuthErrorMessage(invalidCredentialsError)
+                                        } else {
+                                            AuthMessages.NO_ACCOUNT_FOUND
+                                        }
+                                    )
+                                } catch (networkError: FirebaseNetworkException) {
+                                    AuthResult.Error(AuthMessages.NETWORK_ERROR)
+                                } catch (authError: FirebaseAuthException) {
+                                    AuthResult.Error(signInAuthErrorMessage(authError))
+                                } catch (signInError: Exception) {
+                                    AuthResult.Error(AuthMessages.SIGN_IN_ACCOUNT_FAILED)
                                 }
                             }
                             when (loginResult) {
@@ -931,6 +1181,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
+                colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (isRegisterMode) "Create account" else "Sign in")
@@ -942,13 +1193,18 @@ class MainActivity : ComponentActivity() {
                         bio = ""
                         selectedPhotoUri = null
                     }
+                    confirmPassword = ""
+                    isPasswordVisible = false
+                    isConfirmPasswordVisible = false
+                    hasPasswordFieldBeenFocused = false
                     error = null
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     if (isRegisterMode) "Already have an account? Sign in"
-                    else "No account? Create one"
+                    else "No account? Create one",
+                    color = NightLifeStyle.Cyan
                 )
             }
             if (!isRegisterMode) {
@@ -961,6 +1217,7 @@ class MainActivity : ComponentActivity() {
                                 googleSignInLauncher.launch(googleSignInClient.signInIntent)
                             }
                     },
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.AccentDeep),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Continue with Google")
@@ -969,15 +1226,78 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun uuidFromFirebaseUid(firebaseUid: String): String {
-        return UUID.nameUUIDFromBytes(firebaseUid.toByteArray()).toString()
+    @Composable
+    private fun nightlifeAuthTextFieldColors() = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = NightLifeStyle.Surface,
+        unfocusedContainerColor = NightLifeStyle.Surface,
+        focusedBorderColor = NightLifeStyle.Cyan,
+        unfocusedBorderColor = NightLifeStyle.MutedSurface,
+        focusedLabelColor = NightLifeStyle.Cyan,
+        unfocusedLabelColor = NightLifeStyle.TextSecondary,
+        focusedTextColor = NightLifeStyle.TextPrimary,
+        unfocusedTextColor = NightLifeStyle.TextPrimary,
+        cursorColor = NightLifeStyle.Cyan
+    )
+
+    @Composable
+    private fun nightlifeAuthSwitchColors() = SwitchDefaults.colors(
+        checkedThumbColor = NightLifeStyle.Cyan,
+        checkedTrackColor = NightLifeStyle.AccentDeep,
+        uncheckedThumbColor = NightLifeStyle.NavInactive,
+        uncheckedTrackColor = NightLifeStyle.MutedSurface,
+        uncheckedBorderColor = NightLifeStyle.TextSecondary
+    )
+
+    private fun uuidFromFirebaseUserId(firebaseUserId: String): String {
+        return UUID.nameUUIDFromBytes(firebaseUserId.toByteArray()).toString()
     }
 
     private suspend fun restoreSessionUserId(user: FirebaseUser?): String? {
         if (user == null) return null
         // FirebaseAuth.currentUser being non-null is enough to restore local session state.
         // Token fetch can race right after sign-in and briefly fail, which forced a second sign-in.
-        return uuidFromFirebaseUid(user.uid)
+        return uuidFromFirebaseUserId(user.uid)
+    }
+
+    private fun isValidEmailAddress(email: String): Boolean {
+        return email.isNotBlank() && Patterns.EMAIL_ADDRESS.matcher(email).matches()
+    }
+
+    private fun isValidRegistrationPassword(password: String): Boolean {
+        return password.length >= 8 &&
+            password.any { it.isDigit() } &&
+            password.any { !it.isLetterOrDigit() }
+    }
+
+    private fun isEmailRegistered(
+        firestore: FirebaseFirestore,
+        normalizedEmail: String
+    ): Boolean {
+        return Tasks.await(
+            firestore.collection(FirestoreCollections.USERS)
+                .whereEqualTo(FirestoreFields.EMAIL, normalizedEmail)
+                .limit(1)
+                .get()
+        ).documents.isNotEmpty()
+    }
+
+    private fun signInAuthErrorMessage(authError: FirebaseAuthException): String {
+        return when (authError.errorCode) {
+            FirebaseAuthErrorCodes.INVALID_EMAIL -> AuthMessages.INVALID_EMAIL_ADDRESS
+            FirebaseAuthErrorCodes.USER_NOT_FOUND -> AuthMessages.NO_ACCOUNT_FOUND
+            FirebaseAuthErrorCodes.USER_DISABLED -> AuthMessages.ACCOUNT_DISABLED
+            FirebaseAuthErrorCodes.WRONG_PASSWORD,
+            FirebaseAuthErrorCodes.INVALID_CREDENTIAL -> AuthMessages.INCORRECT_EMAIL_OR_PASSWORD
+            else -> AuthMessages.SIGN_IN_ACCOUNT_FAILED
+        }
+    }
+
+    private fun registrationAuthErrorMessage(authError: FirebaseAuthException): String {
+        return when (authError.errorCode) {
+            FirebaseAuthErrorCodes.INVALID_EMAIL -> AuthMessages.INVALID_EMAIL_ADDRESS
+            FirebaseAuthErrorCodes.INVALID_CREDENTIAL -> AuthMessages.CREATE_ACCOUNT_FAILED
+            else -> AuthMessages.CREATE_ACCOUNT_FAILED
+        }
     }
 
     private fun buildGoogleSignInClient(context: android.content.Context): GoogleSignInClient {
@@ -988,68 +1308,79 @@ class MainActivity : ComponentActivity() {
         return GoogleSignIn.getClient(context, gso)
     }
 
+    private fun googleSignInApiExceptionMessage(statusCode: Int): String {
+        return when (statusCode) {
+            GoogleSignInStatusCodes.SIGN_IN_CANCELLED,
+            CommonStatusCodes.CANCELED -> AuthMessages.GOOGLE_SIGN_IN_CANCELLED
+            ConnectionResult.DEVELOPER_ERROR -> AuthMessages.GOOGLE_SIGN_IN_CONFIGURATION_ERROR
+            CommonStatusCodes.NETWORK_ERROR -> AuthMessages.NETWORK_ERROR
+            GoogleSignInStatusCodes.SIGN_IN_FAILED -> AuthMessages.GOOGLE_SIGN_IN_FAILED
+            else -> "${AuthMessages.GOOGLE_SIGN_IN_FAILED} (code $statusCode)."
+        }
+    }
+
     private suspend fun signInWithGoogleResult(
         result: ActivityResult,
         firebaseAuth: FirebaseAuth,
         firestore: FirebaseFirestore
     ): AuthResult {
+        val data = result.data
+            ?: return AuthResult.Error(AuthMessages.GOOGLE_SIGN_IN_CANCELLED)
+        val account = try {
+            GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+        } catch (apiException: ApiException) {
+            return AuthResult.Error(googleSignInApiExceptionMessage(apiException.statusCode))
+        } ?: return AuthResult.Error(AuthMessages.NO_GOOGLE_ACCOUNT_SELECTED)
+
         return try {
-            if (result.resultCode != RESULT_OK) {
-                return AuthResult.Error("Google sign-in was cancelled.")
-            }
-            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-            val account = task.getResult(ApiException::class.java)
-                ?: return AuthResult.Error("No Google account selected.")
             val idToken = account.idToken
-                ?: return AuthResult.Error("Google sign-in token was missing.")
+                ?: return AuthResult.Error(AuthMessages.MISSING_GOOGLE_SIGN_IN_TOKEN)
             val credential = GoogleAuthProvider.getCredential(idToken, null)
             Tasks.await(firebaseAuth.signInWithCredential(credential))
-            val firebaseUid = firebaseAuth.currentUser?.uid
-                ?: return AuthResult.Error("No Firebase user found.")
+            val firebaseUserId = firebaseAuth.currentUser?.uid
+                ?: return AuthResult.Error(AuthMessages.NO_FIREBASE_USER_FOUND)
             val now = System.currentTimeMillis()
-            val localUserId = uuidFromFirebaseUid(firebaseUid)
+            val localUserId = uuidFromFirebaseUserId(firebaseUserId)
             val existingDoc = runCatching {
-                Tasks.await(firestore.collection("users").document(firebaseUid).get())
+                Tasks.await(firestore.collection(FirestoreCollections.USERS).document(firebaseUserId).get())
             }.getOrNull()
-            val existingEmail = existingDoc?.getString("email")
-            val existingDisplayName = existingDoc?.getString("displayName")
-            val existingBio = existingDoc?.getString("bio")
-            val existingAvatarUrl = existingDoc?.getString("avatarUrl")
-            val existingIsPrivate = existingDoc?.getBoolean("isPrivate") ?: true
-            val existingUserType = existingDoc?.getString("userType") ?: "standard"
-            val existingCreatedAt = existingDoc?.getLong("createdAt")
+            val existingEmail = existingDoc?.getString(FirestoreFields.EMAIL)
+            val existingDisplayName = existingDoc?.getString(FirestoreFields.DISPLAY_NAME)
+            val existingBio = existingDoc?.getString(FirestoreFields.BIO)
+            val existingAvatarUrl = existingDoc?.getString(FirestoreFields.AVATAR_URL)
+            val existingIsPrivate = existingDoc?.getBoolean(FirestoreFields.IS_PRIVATE) ?: true
+            val existingUserType = existingDoc?.getString(FirestoreFields.USER_TYPE) ?: AuthDefaults.STANDARD_USER_TYPE
+            val existingCreatedAt = existingDoc?.getLong(FirestoreFields.CREATED_AT)
             val email = firebaseAuth.currentUser?.email ?: existingEmail
             if (email.isNullOrBlank()) {
-                return AuthResult.Error("Google account did not provide an email.")
+                return AuthResult.Error(AuthMessages.GOOGLE_ACCOUNT_EMAIL_MISSING)
             }
             val displayName = firebaseAuth.currentUser?.displayName ?: existingDisplayName
             val avatarUrl = firebaseAuth.currentUser?.photoUrl?.toString() ?: existingAvatarUrl
             runCatching {
                 Tasks.await(
-                    firestore.collection("users")
-                        .document(firebaseUid)
+                    firestore.collection(FirestoreCollections.USERS)
+                        .document(firebaseUserId)
                         .set(
                             mapOf(
-                                "firebaseUid" to firebaseUid,
-                                "localUserId" to localUserId,
-                                "email" to email,
-                                "displayName" to displayName,
-                                "bio" to existingBio,
-                                "avatarUrl" to avatarUrl,
-                                "isPrivate" to existingIsPrivate,
-                                "userType" to existingUserType,
-                                "createdAt" to (existingCreatedAt ?: now),
-                                "updatedAt" to now
+                                FirestoreFields.FIREBASE_UID to firebaseUserId,
+                                FirestoreFields.LOCAL_USER_ID to localUserId,
+                                FirestoreFields.EMAIL to email,
+                                FirestoreFields.DISPLAY_NAME to displayName,
+                                FirestoreFields.BIO to existingBio,
+                                FirestoreFields.AVATAR_URL to avatarUrl,
+                                FirestoreFields.IS_PRIVATE to existingIsPrivate,
+                                FirestoreFields.USER_TYPE to existingUserType,
+                                FirestoreFields.CREATED_AT to (existingCreatedAt ?: now),
+                                FirestoreFields.UPDATED_AT to now
                             ),
                             SetOptions.merge()
                         )
                 )
             }
             AuthResult.Success(localUserId)
-        } catch (e: ApiException) {
-            AuthResult.Error("Google sign-in failed (${e.statusCode}).")
-        } catch (e: Exception) {
-            AuthResult.Error(e.message ?: "Google sign-in failed.")
+        } catch (googleSignInError: Exception) {
+            AuthResult.Error(googleSignInError.message ?: AuthMessages.GOOGLE_SIGN_IN_FAILED)
         }
     }
 
@@ -1061,13 +1392,14 @@ class MainActivity : ComponentActivity() {
     private fun uploadAuthAvatarToStorage(
         firebaseStorage: FirebaseStorage,
         photoBytes: ByteArray,
-        firebaseUid: String
+        firebaseUserId: String
     ): String? {
         return try {
-            val remotePath = "auth_avatars/$firebaseUid/avatar_${System.currentTimeMillis()}.jpg"
-            val ref = firebaseStorage.reference.child(remotePath)
-            Tasks.await(ref.putBytes(photoBytes))
-            Tasks.await(ref.downloadUrl).toString()
+            val remotePath = "${AuthAvatarStorageConfig.STORAGE_FOLDER}/$firebaseUserId/" +
+                "${AuthAvatarStorageConfig.STORAGE_FILE_PREFIX}${System.currentTimeMillis()}${AuthAvatarStorageConfig.STORAGE_IMAGE_EXTENSION}"
+            val avatarStorageReference = firebaseStorage.reference.child(remotePath)
+            Tasks.await(avatarStorageReference.putBytes(photoBytes))
+            Tasks.await(avatarStorageReference.downloadUrl).toString()
         } catch (_: Exception) {
             null
         }
@@ -1089,54 +1421,54 @@ class MainActivity : ComponentActivity() {
         isPrivate: Boolean,
         newProfilePhotoBytes: ByteArray?
     ): Boolean {
-        val app = application as? NightlifeApplication
+        val nightlifeApplication = application as? NightlifeApplication
         val now = System.currentTimeMillis()
-        val firebaseUid = FirebaseAuth.getInstance().currentUser?.uid
+        val firebaseUserId = FirebaseAuth.getInstance().currentUser?.uid
         val firestore = FirebaseFirestore.getInstance()
         val currentDoc = runCatching {
-            if (!firebaseUid.isNullOrBlank()) {
-                Tasks.await(firestore.collection("users").document(firebaseUid).get())
+            if (!firebaseUserId.isNullOrBlank()) {
+                Tasks.await(firestore.collection(FirestoreCollections.USERS).document(firebaseUserId).get())
             } else {
                 Tasks.await(
-                    firestore.collection("users")
-                        .whereEqualTo("localUserId", localUserId)
+                    firestore.collection(FirestoreCollections.USERS)
+                        .whereEqualTo(FirestoreFields.LOCAL_USER_ID, localUserId)
                         .limit(1)
                         .get()
                 ).documents.firstOrNull()
             }
         }.getOrNull()
-        val existingAvatarUrl = currentDoc?.getString("avatarUrl")
-        val avatarUrl = if (newProfilePhotoBytes != null && !firebaseUid.isNullOrBlank()) {
+        val existingAvatarUrl = currentDoc?.getString(FirestoreFields.AVATAR_URL)
+        val avatarUrl = if (newProfilePhotoBytes != null && !firebaseUserId.isNullOrBlank()) {
             uploadAuthAvatarToStorage(
                 firebaseStorage = FirebaseStorage.getInstance(),
                 photoBytes = newProfilePhotoBytes,
-                firebaseUid = firebaseUid
+                firebaseUserId = firebaseUserId
             ) ?: existingAvatarUrl
         } else {
             existingAvatarUrl
         }
 
         val firestoreUpdated = runCatching {
-            val docs = Tasks.await(
+            val userDocuments = Tasks.await(
                 firestore
-                    .collection("users")
-                    .whereEqualTo("localUserId", localUserId)
+                    .collection(FirestoreCollections.USERS)
+                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, localUserId)
                     .limit(1)
                     .get()
             ).documents
-            val ref = docs.firstOrNull()?.reference ?: firebaseUid?.let {
-                firestore.collection("users").document(it)
+            val userDocumentReference = userDocuments.firstOrNull()?.reference ?: firebaseUserId?.let {
+                firestore.collection(FirestoreCollections.USERS).document(it)
             }
-            ref?.let {
+            userDocumentReference?.let {
                 Tasks.await(
                     it.set(
                         mapOf(
-                            "localUserId" to localUserId,
-                            "displayName" to displayName,
-                            "bio" to bio,
-                            "avatarUrl" to avatarUrl,
-                            "isPrivate" to isPrivate,
-                            "updatedAt" to now
+                            FirestoreFields.LOCAL_USER_ID to localUserId,
+                            FirestoreFields.DISPLAY_NAME to displayName,
+                            FirestoreFields.BIO to bio,
+                            FirestoreFields.AVATAR_URL to avatarUrl,
+                            FirestoreFields.IS_PRIVATE to isPrivate,
+                            FirestoreFields.UPDATED_AT to now
                         ),
                         SetOptions.merge()
                     )
@@ -1147,8 +1479,8 @@ class MainActivity : ComponentActivity() {
 
         // Room cache update is best-effort and isolated from sign-in/profile correctness.
         runCatching {
-            val existingLocal = app?.userRepository?.getUserById(localUserId) ?: return@runCatching
-            app.userRepository.updateUser(
+            val existingLocal = nightlifeApplication?.userRepository?.getUserById(localUserId) ?: return@runCatching
+            nightlifeApplication.userRepository.updateUser(
                 existingLocal.copy(
                     displayName = displayName,
                     bio = bio,
@@ -1161,4 +1493,21 @@ class MainActivity : ComponentActivity() {
 
         return firestoreUpdated
     }
+}
+
+internal fun mergeFriendIdentityIds(
+    outgoingFriendIds: List<String>,
+    incomingFriendIds: List<String>,
+    acceptedRequestTargets: List<String>,
+    acceptedRequestSources: List<String>
+): List<String> {
+    return (
+        outgoingFriendIds +
+            incomingFriendIds +
+            acceptedRequestTargets +
+            acceptedRequestSources
+        )
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
 }

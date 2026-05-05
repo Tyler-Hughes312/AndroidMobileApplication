@@ -5,6 +5,7 @@ data class Bar(
     val venueId: String? = null,
     val name: String,
     val imageRes: Int,
+    val taggedPostImageUrl: String? = null,
     val rating: Double,
     val distance: String,
     val tags: List<String>,

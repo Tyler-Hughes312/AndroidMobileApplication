@@ -19,6 +19,9 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import com.yourapp.AuthDefaults
+import com.yourapp.FirestoreCollections
+import com.yourapp.FirestoreFields
 import com.yourapp.model.Photo
 import com.yourapp.model.ProfilePost
 import com.yourapp.model.User
@@ -179,15 +182,15 @@ class ProfileViewModel(
                     if (targetUser.isPrivate) {
                         val requestId = "${viewerRuleUserId}_${targetRuleUserId}"
                         Tasks.await(
-                            firestore.collection("friend_requests")
+                            firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
                                 .document(requestId)
                                 .set(
                                     mapOf(
-                                        "fromUserId" to viewerRuleUserId,
-                                        "toUserId" to targetRuleUserId,
-                                        "accepted" to false,
-                                        "createdAt" to now,
-                                        "updatedAt" to now
+                                        FirestoreFields.FROM_USER_ID to viewerRuleUserId,
+                                        FirestoreFields.TO_USER_ID to targetRuleUserId,
+                                        FirestoreFields.ACCEPTED to false,
+                                        FirestoreFields.CREATED_AT to now,
+                                        FirestoreFields.UPDATED_AT to now
                                     ),
                                     SetOptions.merge()
                                 )
@@ -195,13 +198,13 @@ class ProfileViewModel(
                     } else {
                         val friendshipId = "${viewerRuleUserId}_${targetRuleUserId}"
                         Tasks.await(
-                            firestore.collection("friendships")
+                            firestore.collection(FirestoreCollections.FRIENDSHIPS)
                                 .document(friendshipId)
                                 .set(
                                     mapOf(
-                                        "userId" to viewerRuleUserId,
-                                        "friendId" to targetRuleUserId,
-                                        "createdAt" to now
+                                        FirestoreFields.USER_ID to viewerRuleUserId,
+                                        FirestoreFields.FRIEND_ID to targetRuleUserId,
+                                        FirestoreFields.CREATED_AT to now
                                     ),
                                     SetOptions.merge()
                                 )
@@ -228,39 +231,43 @@ class ProfileViewModel(
                     val friendshipId = "${viewerRuleUserId}_${targetRuleUserId}"
                     runCatching {
                         Tasks.await(
-                            firestore.collection("friendships")
+                            firestore.collection(FirestoreCollections.FRIENDSHIPS)
                                 .document(friendshipId)
                                 .delete()
                         )
                     }
 
                     runCatching {
-                        val docs = Tasks.await(
-                            firestore.collection("friendships")
-                                .whereEqualTo("userId", viewerRuleUserId)
-                                .whereEqualTo("friendId", targetRuleUserId)
+                        val matchingFriendshipDocuments = Tasks.await(
+                            firestore.collection(FirestoreCollections.FRIENDSHIPS)
+                                .whereEqualTo(FirestoreFields.USER_ID, viewerRuleUserId)
+                                .whereEqualTo(FirestoreFields.FRIEND_ID, targetRuleUserId)
                                 .get(Source.SERVER)
                         ).documents
-                        docs.forEach { doc -> Tasks.await(doc.reference.delete()) }
+                        matchingFriendshipDocuments.forEach { friendshipDocument ->
+                            Tasks.await(friendshipDocument.reference.delete())
+                        }
                     }
 
                     val requestId = "${viewerRuleUserId}_${targetRuleUserId}"
                     runCatching {
                         Tasks.await(
-                            firestore.collection("friend_requests")
+                            firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
                                 .document(requestId)
                                 .delete()
                         )
                     }
                     runCatching {
-                        val docs = Tasks.await(
-                            firestore.collection("friend_requests")
-                                .whereEqualTo("fromUserId", viewerRuleUserId)
-                                .whereEqualTo("toUserId", targetRuleUserId)
-                                .whereEqualTo("accepted", false)
+                        val matchingRequestDocuments = Tasks.await(
+                            firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
+                                .whereEqualTo(FirestoreFields.FROM_USER_ID, viewerRuleUserId)
+                                .whereEqualTo(FirestoreFields.TO_USER_ID, targetRuleUserId)
+                                .whereEqualTo(FirestoreFields.ACCEPTED, false)
                                 .get(Source.SERVER)
                         ).documents
-                        docs.forEach { doc -> Tasks.await(doc.reference.delete()) }
+                        matchingRequestDocuments.forEach { requestDocument ->
+                            Tasks.await(requestDocument.reference.delete())
+                        }
                     }
                 }
             }
@@ -355,6 +362,60 @@ class ProfileViewModel(
         }
     }
 
+    fun deletePost(
+        profileUserId: String,
+        postId: Long,
+        viewerUserId: String? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                runCatching {
+                    val targetPost = profilePostRepository.getById(postId) ?: return@runCatching false
+                    val postPhotos = photoRepository.getByProfilePostId(postId)
+                    postPhotos.forEach { photoRepository.delete(it) }
+
+                    runCatching {
+                        val likeDocuments = Tasks.await(
+                            firestore.collection(FirestoreCollections.POST_LIKES)
+                                .whereEqualTo(FirestoreFields.PROFILE_POST_ID, postId)
+                                .get(Source.SERVER)
+                        ).documents
+                        likeDocuments.forEach { likeDocument ->
+                            Tasks.await(likeDocument.reference.delete())
+                        }
+                    }
+
+                    runCatching {
+                        val commentDocuments = Tasks.await(
+                            firestore.collection(FirestoreCollections.POST_COMMENTS)
+                                .whereEqualTo(FirestoreFields.PROFILE_POST_ID, postId)
+                                .get(Source.SERVER)
+                        ).documents
+                        commentDocuments.forEach { commentDocument ->
+                            Tasks.await(commentDocument.reference.delete())
+                        }
+                    }
+
+                    profilePostRepository.delete(targetPost)
+                    true
+                }.onFailure { error ->
+                    Log.e(TAG, "Failed to delete profile post id=$postId", error)
+                }.getOrDefault(false)
+            }
+
+            if (deleted) {
+                _postsWithCover.value = _postsWithCover.value.filterNot { it.post.id == postId }
+                _postCount.value = _postsWithCover.value.size
+                if (_selectedPost.value?.id == postId) {
+                    clearPostDetail()
+                }
+                loadProfile(profileUserId = profileUserId, viewerUserId = viewerUserId)
+            }
+            onComplete(deleted)
+        }
+    }
+
     private suspend fun isFollowing(currentUserId: String, targetUserId: String): Boolean {
         val selfIds = resolveUserIdentityCandidates(currentUserId)
         val targetIds = resolveUserIdentityCandidates(targetUserId)
@@ -362,9 +423,9 @@ class ProfileViewModel(
             targetIds.any { targetId ->
                 runCatching {
                     Tasks.await(
-                        firestore.collection("friendships")
-                            .whereEqualTo("userId", selfId)
-                            .whereEqualTo("friendId", targetId)
+                        firestore.collection(FirestoreCollections.FRIENDSHIPS)
+                            .whereEqualTo(FirestoreFields.USER_ID, selfId)
+                            .whereEqualTo(FirestoreFields.FRIEND_ID, targetId)
                             .limit(1)
                             .get(Source.SERVER)
                     ).documents.isNotEmpty()
@@ -376,10 +437,10 @@ class ProfileViewModel(
             targetIds.any { targetId ->
                 runCatching {
                     Tasks.await(
-                        firestore.collection("friend_requests")
-                            .whereEqualTo("fromUserId", selfId)
-                            .whereEqualTo("toUserId", targetId)
-                            .whereEqualTo("accepted", true)
+                        firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
+                            .whereEqualTo(FirestoreFields.FROM_USER_ID, selfId)
+                            .whereEqualTo(FirestoreFields.TO_USER_ID, targetId)
+                            .whereEqualTo(FirestoreFields.ACCEPTED, true)
                             .limit(1)
                             .get(Source.SERVER)
                     ).documents.isNotEmpty()
@@ -389,11 +450,11 @@ class ProfileViewModel(
     }
 
     private suspend fun loadFollowerUsers(profileIdentities: Set<String>): List<User> {
-        val docs = profileIdentities.flatMap { profileIdentity ->
+        val followerFriendshipDocuments = profileIdentities.flatMap { profileIdentity ->
             runCatching {
                 Tasks.await(
-                    firestore.collection("friendships")
-                        .whereEqualTo("friendId", profileIdentity)
+                    firestore.collection(FirestoreCollections.FRIENDSHIPS)
+                        .whereEqualTo(FirestoreFields.FRIEND_ID, profileIdentity)
                         .get(Source.SERVER)
                 ).documents
             }.getOrDefault(emptyList())
@@ -401,23 +462,23 @@ class ProfileViewModel(
         val acceptedRequestFollowerIds = profileIdentities.flatMap { profileIdentity ->
             runCatching {
                 Tasks.await(
-                    firestore.collection("friend_requests")
-                        .whereEqualTo("toUserId", profileIdentity)
-                        .whereEqualTo("accepted", true)
+                    firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
+                        .whereEqualTo(FirestoreFields.TO_USER_ID, profileIdentity)
+                        .whereEqualTo(FirestoreFields.ACCEPTED, true)
                         .get(Source.SERVER)
-                ).documents.mapNotNull { it.getString("fromUserId") }
+                ).documents.mapNotNull { it.getString(FirestoreFields.FROM_USER_ID) }
             }.getOrDefault(emptyList())
         }
-        val followerIds = (docs.mapNotNull { it.getString("userId") } + acceptedRequestFollowerIds).distinct()
+        val followerIds = (followerFriendshipDocuments.mapNotNull { it.getString(FirestoreFields.USER_ID) } + acceptedRequestFollowerIds).distinct()
         return resolveUsersByAnyIds(followerIds)
     }
 
     private suspend fun loadFollowingUsers(profileIdentities: Set<String>): List<User> {
-        val docs = profileIdentities.flatMap { profileIdentity ->
+        val followingFriendshipDocuments = profileIdentities.flatMap { profileIdentity ->
             runCatching {
                 Tasks.await(
-                    firestore.collection("friendships")
-                        .whereEqualTo("userId", profileIdentity)
+                    firestore.collection(FirestoreCollections.FRIENDSHIPS)
+                        .whereEqualTo(FirestoreFields.USER_ID, profileIdentity)
                         .get(Source.SERVER)
                 ).documents
             }.getOrDefault(emptyList())
@@ -425,14 +486,14 @@ class ProfileViewModel(
         val acceptedRequestFollowingIds = profileIdentities.flatMap { profileIdentity ->
             runCatching {
                 Tasks.await(
-                    firestore.collection("friend_requests")
-                        .whereEqualTo("fromUserId", profileIdentity)
-                        .whereEqualTo("accepted", true)
+                    firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
+                        .whereEqualTo(FirestoreFields.FROM_USER_ID, profileIdentity)
+                        .whereEqualTo(FirestoreFields.ACCEPTED, true)
                         .get(Source.SERVER)
-                ).documents.mapNotNull { it.getString("toUserId") }
+                ).documents.mapNotNull { it.getString(FirestoreFields.TO_USER_ID) }
             }.getOrDefault(emptyList())
         }
-        val followingIds = (docs.mapNotNull { it.getString("friendId") } + acceptedRequestFollowingIds).distinct()
+        val followingIds = (followingFriendshipDocuments.mapNotNull { it.getString(FirestoreFields.FRIEND_ID) } + acceptedRequestFollowingIds).distinct()
         return resolveUsersByAnyIds(followingIds)
     }
 
@@ -441,10 +502,10 @@ class ProfileViewModel(
         val targetRuleId = resolveRuleIdentityUserId(targetUserId) ?: return false
         return runCatching {
             Tasks.await(
-                firestore.collection("friend_requests")
-                    .whereEqualTo("fromUserId", currentRuleId)
-                    .whereEqualTo("toUserId", targetRuleId)
-                    .whereEqualTo("accepted", false)
+                firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
+                    .whereEqualTo(FirestoreFields.FROM_USER_ID, currentRuleId)
+                    .whereEqualTo(FirestoreFields.TO_USER_ID, targetRuleId)
+                    .whereEqualTo(FirestoreFields.ACCEPTED, false)
                     .limit(1)
                     .get(Source.SERVER)
             ).documents.isNotEmpty()
@@ -457,37 +518,37 @@ class ProfileViewModel(
                 return cached.user
             }
         }
-        val byDoc = runCatching {
-            Tasks.await(firestore.collection("users").document(userId).get(Source.SERVER))
+        val directUserDocument = runCatching {
+            Tasks.await(firestore.collection(FirestoreCollections.USERS).document(userId).get(Source.SERVER))
         }.getOrNull()
-        val doc = if (byDoc?.exists() == true) {
-            byDoc
+        val resolvedUserDocument = if (directUserDocument?.exists() == true) {
+            directUserDocument
         } else {
             runCatching {
                 Tasks.await(
-                    firestore.collection("users")
-                        .whereEqualTo("localUserId", userId)
+                    firestore.collection(FirestoreCollections.USERS)
+                        .whereEqualTo(FirestoreFields.LOCAL_USER_ID, userId)
                         .limit(1)
                         .get(Source.SERVER)
                 ).documents.firstOrNull()
             }.getOrNull()
         } ?: return userRepository.getUserById(userId)
 
-        val localId = doc.getString("localUserId") ?: userId
-        val email = doc.getString("email") ?: return userRepository.getUserById(localId)
+        val localId = resolvedUserDocument.getString(FirestoreFields.LOCAL_USER_ID) ?: userId
+        val email = resolvedUserDocument.getString(FirestoreFields.EMAIL) ?: return userRepository.getUserById(localId)
         val mapped = User(
             id = localId,
             email = email,
             passwordHash = "firebase_auth",
-            displayName = doc.getString("displayName"),
-            bio = doc.getString("bio"),
-            avatarUrl = doc.getString("avatarUrl"),
-            isPrivate = doc.getBoolean("isPrivate") ?: true,
-            userType = doc.getString("userType") ?: "standard",
-            createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
-            updatedAt = doc.getLong("updatedAt")
+            displayName = resolvedUserDocument.getString(FirestoreFields.DISPLAY_NAME),
+            bio = resolvedUserDocument.getString(FirestoreFields.BIO),
+            avatarUrl = resolvedUserDocument.getString(FirestoreFields.AVATAR_URL),
+            isPrivate = resolvedUserDocument.getBoolean(FirestoreFields.IS_PRIVATE) ?: true,
+            userType = resolvedUserDocument.getString(FirestoreFields.USER_TYPE) ?: AuthDefaults.STANDARD_USER_TYPE,
+            createdAt = resolvedUserDocument.getLong(FirestoreFields.CREATED_AT) ?: System.currentTimeMillis(),
+            updatedAt = resolvedUserDocument.getLong(FirestoreFields.UPDATED_AT)
         )
-        cacheResolvedUser(mapped, setOf(userId, localId, doc.id))
+        cacheResolvedUser(mapped, setOf(userId, localId, resolvedUserDocument.id))
         return mapped
     }
 
@@ -508,15 +569,15 @@ class ProfileViewModel(
         unresolved.chunked(10).forEach { chunk ->
             val docsByLocal = runCatching {
                 Tasks.await(
-                    firestore.collection("users")
-                        .whereIn("localUserId", chunk)
+                    firestore.collection(FirestoreCollections.USERS)
+                        .whereIn(FirestoreFields.LOCAL_USER_ID, chunk)
                         .get(Source.SERVER)
                 ).documents
             }.getOrDefault(emptyList())
 
-            docsByLocal.forEach { doc ->
-                val user = mapFirestoreUserDoc(doc) ?: return@forEach
-                val aliases = setOfNotNull(doc.id, doc.getString("localUserId"))
+            docsByLocal.forEach { userDocument ->
+                val user = mapFirestoreUserDoc(userDocument) ?: return@forEach
+                val aliases = setOfNotNull(userDocument.id, userDocument.getString(FirestoreFields.LOCAL_USER_ID))
                 cacheResolvedUser(user, aliases)
                 aliases.forEach { alias ->
                     if (chunk.contains(alias) && !resolvedByRawId.containsKey(alias)) {
@@ -535,20 +596,20 @@ class ProfileViewModel(
         return rawIds.mapNotNull { resolvedByRawId[it] }.distinctBy { it.id }
     }
 
-    private fun mapFirestoreUserDoc(doc: com.google.firebase.firestore.DocumentSnapshot): User? {
-        val localId = doc.getString("localUserId") ?: doc.id
-        val email = doc.getString("email") ?: return null
+    private fun mapFirestoreUserDoc(userDocument: com.google.firebase.firestore.DocumentSnapshot): User? {
+        val localId = userDocument.getString(FirestoreFields.LOCAL_USER_ID) ?: userDocument.id
+        val email = userDocument.getString(FirestoreFields.EMAIL) ?: return null
         return User(
             id = localId,
             email = email,
             passwordHash = "firebase_auth",
-            displayName = doc.getString("displayName"),
-            bio = doc.getString("bio"),
-            avatarUrl = doc.getString("avatarUrl"),
-            isPrivate = doc.getBoolean("isPrivate") ?: true,
-            userType = doc.getString("userType") ?: "standard",
-            createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
-            updatedAt = doc.getLong("updatedAt")
+            displayName = userDocument.getString(FirestoreFields.DISPLAY_NAME),
+            bio = userDocument.getString(FirestoreFields.BIO),
+            avatarUrl = userDocument.getString(FirestoreFields.AVATAR_URL),
+            isPrivate = userDocument.getBoolean(FirestoreFields.IS_PRIVATE) ?: true,
+            userType = userDocument.getString(FirestoreFields.USER_TYPE) ?: AuthDefaults.STANDARD_USER_TYPE,
+            createdAt = userDocument.getLong(FirestoreFields.CREATED_AT) ?: System.currentTimeMillis(),
+            updatedAt = userDocument.getLong(FirestoreFields.UPDATED_AT)
         )
     }
 
@@ -563,20 +624,20 @@ class ProfileViewModel(
         identityCache[userId]?.let { return it }
         val ids = mutableSetOf(userId)
         val directDoc = runCatching {
-            Tasks.await(firestore.collection("users").document(userId).get(Source.SERVER))
+            Tasks.await(firestore.collection(FirestoreCollections.USERS).document(userId).get(Source.SERVER))
         }.getOrNull()
-        directDoc?.getString("localUserId")?.let { ids += it }
+        directDoc?.getString(FirestoreFields.LOCAL_USER_ID)?.let { ids += it }
         val byLocal = runCatching {
             Tasks.await(
-                firestore.collection("users")
-                    .whereEqualTo("localUserId", userId)
+                firestore.collection(FirestoreCollections.USERS)
+                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, userId)
                     .limit(1)
                     .get(Source.SERVER)
             ).documents.firstOrNull()
         }.getOrNull()
         if (byLocal != null) {
             ids += byLocal.id
-            byLocal.getString("localUserId")?.let { ids += it }
+            byLocal.getString(FirestoreFields.LOCAL_USER_ID)?.let { ids += it }
         }
         val resolved = ids.toSet()
         identityCache[userId] = resolved
@@ -585,13 +646,13 @@ class ProfileViewModel(
 
     private suspend fun resolveRuleIdentityUserId(userId: String): String? {
         val directDoc = runCatching {
-            Tasks.await(firestore.collection("users").document(userId).get(Source.SERVER))
+            Tasks.await(firestore.collection(FirestoreCollections.USERS).document(userId).get(Source.SERVER))
         }.getOrNull()
         if (directDoc?.exists() == true) return directDoc.id
         val byLocal = runCatching {
             Tasks.await(
-                firestore.collection("users")
-                    .whereEqualTo("localUserId", userId)
+                firestore.collection(FirestoreCollections.USERS)
+                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, userId)
                     .limit(1)
                     .get(Source.SERVER)
             ).documents.firstOrNull()
@@ -601,20 +662,20 @@ class ProfileViewModel(
 
     private suspend fun resolveCanonicalLocalUserId(userId: String): String? {
         val directDoc = runCatching {
-            Tasks.await(firestore.collection("users").document(userId).get(Source.SERVER))
+            Tasks.await(firestore.collection(FirestoreCollections.USERS).document(userId).get(Source.SERVER))
         }.getOrNull()
         if (directDoc?.exists() == true) {
-            return directDoc.getString("localUserId") ?: directDoc.id
+            return directDoc.getString(FirestoreFields.LOCAL_USER_ID) ?: directDoc.id
         }
         val byLocal = runCatching {
             Tasks.await(
-                firestore.collection("users")
-                    .whereEqualTo("localUserId", userId)
+                firestore.collection(FirestoreCollections.USERS)
+                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, userId)
                     .limit(1)
                     .get(Source.SERVER)
             ).documents.firstOrNull()
         }.getOrNull()
-        return byLocal?.getString("localUserId") ?: byLocal?.id
+        return byLocal?.getString(FirestoreFields.LOCAL_USER_ID) ?: byLocal?.id
     }
 }
 

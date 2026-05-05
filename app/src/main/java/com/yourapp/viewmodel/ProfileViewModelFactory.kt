@@ -11,14 +11,14 @@ import com.yourapp.database.NightlifeApplication
 class ProfileViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        val app = application as? NightlifeApplication
+        val nightlifeApplication = application as? NightlifeApplication
             ?: throw IllegalArgumentException("Application must be NightlifeApplication")
         // This factory wires repositories needed by the profile screen ViewModel.
         return ProfileViewModel(
-            app.userRepository,
-            app.profilePostRepository,
-            app.friendshipRepository,
-            app.photoRepository
+            nightlifeApplication.userRepository,
+            nightlifeApplication.profilePostRepository,
+            nightlifeApplication.friendshipRepository,
+            nightlifeApplication.photoRepository
         ) as T
     }
 }

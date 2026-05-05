@@ -1,5 +1,7 @@
 *.iml
 .gradle
+.gradle-codex/
+.gradle-sandbox/
 /local.properties
 /.idea
 .DS_Store
@@ -15,12 +17,13 @@ env/
 
 # Build artifacts
 **/build/
+/functions/node_modules/
+/functions/lib/
 *.apk
 *.aar
 
 # Local worktree and nested project artifacts
 .worktrees/
-AndroidMobileApplication/.gradle/
 AndroidMobileApplication/.kotlin/
 AndroidMobileApplication/build/
 AndroidMobileApplication/env/

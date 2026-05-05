@@ -8,6 +8,8 @@ import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import com.yourapp.FirestoreCollections
+import com.yourapp.FirestoreFields
 import com.yourapp.dao.GoingDao
 import com.yourapp.model.Going
 
@@ -27,37 +29,44 @@ class GoingRepository(private val goingDao: GoingDao) {
     }
 
     suspend fun getByUserId(userId: String): List<Going> {
-        val docs = runCatching {
+        val goingDocuments = runCatching {
             Tasks.await(
-                firestore.collection("going")
-                    .whereEqualTo("userId", userId)
+                firestore.collection(FirestoreCollections.GOING)
+                    .whereEqualTo(FirestoreFields.USER_ID, userId)
                     .get(Source.SERVER)
             ).documents
-        }.onFailure { err ->
-            Log.e(TAG, "getByUserId Firestore read failed userId=$userId", err)
+        }.onFailure { readError ->
+            Log.e(TAG, "getByUserId Firestore read failed userId=$userId", readError)
         }.getOrDefault(emptyList())
-        val mapped = docs.mapNotNull { mapGoingDoc(it) }
+        val mapped = goingDocuments.mapNotNull { mapGoingDoc(it) }
         mapped.forEach { safeInsertToCache(it) }
         return if (mapped.isNotEmpty()) mapped else goingDao.getByUserId(userId)
     }
 
     suspend fun getByVenueId(venueId: String): List<Going> {
-        val docs = runCatching {
+        val goingDocuments = runCatching {
             Tasks.await(
-                firestore.collection("going")
-                    .whereEqualTo("venueId", venueId)
+                firestore.collection(FirestoreCollections.GOING)
+                    .whereEqualTo(FirestoreFields.VENUE_ID, venueId)
                     .get(Source.SERVER)
             ).documents
-        }.onFailure { err ->
-            Log.e(TAG, "getByVenueId Firestore read failed venueId=$venueId", err)
+        }.onFailure { readError ->
+            Log.e(TAG, "getByVenueId Firestore read failed venueId=$venueId", readError)
         }.getOrDefault(emptyList())
-        val mapped = docs.mapNotNull { mapGoingDoc(it) }
+        val mapped = goingDocuments.mapNotNull { mapGoingDoc(it) }
         mapped.forEach { safeInsertToCache(it) }
         return if (mapped.isNotEmpty()) mapped else goingDao.getByVenueId(venueId)
     }
 
     suspend fun getCurrentNightByUserId(userId: String): Going? {
         return currentNightEntries(getByUserId(userId))
+            .maxByOrNull { it.createdAt }
+    }
+
+    suspend fun getCurrentNightByAnyUserId(userId: String): Going? {
+        val candidateIds = resolveUserIdentityCandidates(userId)
+        return candidateIds
+            .mapNotNull { candidate -> getCurrentNightByUserId(candidate) }
             .maxByOrNull { it.createdAt }
     }
 
@@ -73,19 +82,20 @@ class GoingRepository(private val goingDao: GoingDao) {
         val docId = "${going.userId}_${going.venueId}"
         runCatching {
             Tasks.await(
-                firestore.collection("going")
+                firestore.collection(FirestoreCollections.GOING)
                     .document(docId)
                     .set(
                         mapOf(
-                            "userId" to going.userId,
-                            "venueId" to going.venueId,
-                            "createdAt" to going.createdAt
+                            FirestoreFields.USER_ID to going.userId,
+                            FirestoreFields.VENUE_ID to going.venueId,
+                            "venueName" to going.venueName,
+                            FirestoreFields.CREATED_AT to going.createdAt
                         )
                     )
             )
             Log.d(TAG, "add Firestore write success docId=$docId")
-        }.onFailure { err ->
-            Log.e(TAG, "add Firestore write failed docId=$docId userId=${going.userId} venueId=${going.venueId}", err)
+        }.onFailure { writeError ->
+            Log.e(TAG, "add Firestore write failed docId=$docId userId=${going.userId} venueId=${going.venueId}", writeError)
         }
         safeInsertToCache(going.copy(id = stableLongFromId(docId)))
     }
@@ -98,7 +108,7 @@ class GoingRepository(private val goingDao: GoingDao) {
         val docId = "${going.userId}_${going.venueId}"
         runCatching {
             Tasks.await(
-                firestore.collection("going")
+                firestore.collection(FirestoreCollections.GOING)
                     .document(docId)
                     .delete()
             )
@@ -106,7 +116,12 @@ class GoingRepository(private val goingDao: GoingDao) {
         goingDao.delete(going)
     }
 
-    suspend fun checkIn(userId: String, venueId: String, createdAt: Long = System.currentTimeMillis()) {
+    suspend fun checkIn(
+        userId: String,
+        venueId: String,
+        venueName: String? = null,
+        createdAt: Long = System.currentTimeMillis()
+    ) {
         val activeTonight = currentNightEntries(getByUserId(userId))
         activeTonight.forEach { existing ->
             if (existing.venueId != venueId) {
@@ -117,6 +132,7 @@ class GoingRepository(private val goingDao: GoingDao) {
             Going(
                 userId = userId,
                 venueId = venueId,
+                venueName = venueName?.trim()?.takeIf { it.isNotEmpty() },
                 createdAt = createdAt
             )
         )
@@ -130,24 +146,25 @@ class GoingRepository(private val goingDao: GoingDao) {
     }
 
     suspend fun syncFromFirebase(): List<Going> {
-        val docs = runCatching {
-            Tasks.await(firestore.collection("going").get(Source.SERVER)).documents
-        }.onFailure { err ->
-            Log.e(TAG, "syncFromFirebase Firestore read failed", err)
+        val goingDocuments = runCatching {
+            Tasks.await(firestore.collection(FirestoreCollections.GOING).get(Source.SERVER)).documents
+        }.onFailure { readError ->
+            Log.e(TAG, "syncFromFirebase Firestore read failed", readError)
         }.getOrDefault(emptyList())
-        val mapped = docs.mapNotNull { mapGoingDoc(it) }
+        val mapped = goingDocuments.mapNotNull { mapGoingDoc(it) }
         mapped.forEach { safeInsertToCache(it) }
         return mapped
     }
 
-    private fun mapGoingDoc(doc: com.google.firebase.firestore.DocumentSnapshot): Going? {
-        val userId = doc.getString("userId") ?: return null
-        val venueId = doc.getString("venueId") ?: return null
-        val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
+    private fun mapGoingDoc(goingDocument: com.google.firebase.firestore.DocumentSnapshot): Going? {
+        val userId = goingDocument.getString(FirestoreFields.USER_ID) ?: return null
+        val venueId = goingDocument.getString(FirestoreFields.VENUE_ID) ?: return null
+        val createdAt = goingDocument.getLong(FirestoreFields.CREATED_AT) ?: System.currentTimeMillis()
         return Going(
-            id = stableLongFromId(doc.id),
+            id = stableLongFromId(goingDocument.id),
             userId = userId,
             venueId = venueId,
+            venueName = goingDocument.getString("venueName"),
             createdAt = createdAt
         )
     }
@@ -185,18 +202,44 @@ class GoingRepository(private val goingDao: GoingDao) {
         val docId = "${userId}_${venueId}"
         runCatching {
             Tasks.await(
-                firestore.collection("going")
+                firestore.collection(FirestoreCollections.GOING)
                     .document(docId)
                     .delete()
             )
             Log.d(TAG, "delete Firestore delete success docId=$docId")
-        }.onFailure { err ->
-            Log.e(TAG, "delete Firestore delete failed docId=$docId", err)
+        }.onFailure { deleteError ->
+            Log.e(TAG, "delete Firestore delete failed docId=$docId", deleteError)
         }
         runCatching {
             goingDao.getByUserId(userId)
                 .firstOrNull { it.venueId == venueId }
                 ?.let { goingDao.delete(it) }
         }
+    }
+
+    private suspend fun resolveUserIdentityCandidates(userId: String): Set<String> {
+        val ids = linkedSetOf(userId)
+        val directDoc = runCatching {
+            Tasks.await(
+                firestore.collection(FirestoreCollections.USERS)
+                    .document(userId)
+                    .get(Source.SERVER)
+            )
+        }.getOrNull()
+        directDoc?.getString(FirestoreFields.LOCAL_USER_ID)?.let { ids += it }
+
+        val byLocal = runCatching {
+            Tasks.await(
+                firestore.collection(FirestoreCollections.USERS)
+                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, userId)
+                    .limit(1)
+                    .get(Source.SERVER)
+            ).documents.firstOrNull()
+        }.getOrNull()
+        if (byLocal != null) {
+            ids += byLocal.id
+            byLocal.getString(FirestoreFields.LOCAL_USER_ID)?.let { ids += it }
+        }
+        return ids
     }
 }
