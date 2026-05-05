@@ -228,7 +228,12 @@ fun NightLifeChatScreen(
                     items(filteredThreads, key = { it.thread.id }) { item ->
                         ChatThreadRow(
                             item = item,
-                            onClick = { onOpenChat(item.thread.id) },
+                            onClick = {
+                                currentUserId?.takeIf { it.isNotBlank() }?.let { resolvedCurrentUserId ->
+                                    viewModel.openThreadForUser(item.thread.id, resolvedCurrentUserId)
+                                }
+                                onOpenChat(item.thread.id)
+                            },
                             onOpenUserProfile = onOpenUserProfile
                         )
                     }

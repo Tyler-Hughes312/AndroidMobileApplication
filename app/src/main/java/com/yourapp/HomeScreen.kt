@@ -56,7 +56,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.ui.graphics.Color
@@ -64,6 +63,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -82,6 +83,7 @@ import com.yourapp.ui.theme.NightLifeStyle
 fun NightLifeHomeScreen(
     mockBars: List<Bar>,
     mockFriends: List<Friend>,
+    checkedInFriendNames: Set<String> = emptySet(),
     mapImageRes: Int,
     currentPage: Int = 0,
     onNavigateToHome: () -> Unit = {},
@@ -214,26 +216,45 @@ fun NightLifeHomeScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.home_social_label), color = NightLifeStyle.CyanSoft, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(stringResource(R.string.home_friends_going_title), color = NightLifeStyle.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Row(modifier = Modifier.padding(top = 8.dp)) {
-                        mockFriends.take(3).forEach { friend ->
-                            Box(
+                    val checkedInFriends = remember(mockFriends, checkedInFriendNames) {
+                        mockFriends.filter { checkedInFriendNames.contains(it.name) }
+                    }
+                    val visibleCheckedInFriends = checkedInFriends.take(5)
+                    val shouldShowOverflowCount = checkedInFriends.size > 5
+
+                    Row(
+                        modifier = Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy((-12).dp)
+                    ) {
+                        visibleCheckedInFriends.forEach { friend ->
+                            AsyncImage(
+                                model = friend.avatarRes,
+                                contentDescription = friend.name,
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
                                     .background(NightLifeStyle.MutedSurface)
                                     .border(2.dp, NightLifeStyle.Cyan, CircleShape)
-                                    .offset(x = (-12).dp)
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, NightLifeStyle.Cyan, CircleShape)
-                                .background(NightLifeStyle.AccentDeep),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(stringResource(R.string.home_extra_friends_count), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+
+                        if (shouldShowOverflowCount) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, NightLifeStyle.Cyan, CircleShape)
+                                    .background(NightLifeStyle.AccentDeep),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "5+",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -355,6 +376,14 @@ fun NightLifeHomeScreen(
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(NightLifeStyle.MutedSurface)
                                 ) {
+                                    if (!bar.taggedPostImageUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = bar.taggedPostImageUrl,
+                                            contentDescription = "${bar.name} tagged post",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .background(NightLifeStyle.Surface.copy(alpha = 0.95f), RoundedCornerShape(8.dp))

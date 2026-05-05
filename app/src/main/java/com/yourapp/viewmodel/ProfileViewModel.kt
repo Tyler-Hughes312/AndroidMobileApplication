@@ -362,6 +362,60 @@ class ProfileViewModel(
         }
     }
 
+    fun deletePost(
+        profileUserId: String,
+        postId: Long,
+        viewerUserId: String? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                runCatching {
+                    val targetPost = profilePostRepository.getById(postId) ?: return@runCatching false
+                    val postPhotos = photoRepository.getByProfilePostId(postId)
+                    postPhotos.forEach { photoRepository.delete(it) }
+
+                    runCatching {
+                        val likeDocuments = Tasks.await(
+                            firestore.collection(FirestoreCollections.POST_LIKES)
+                                .whereEqualTo(FirestoreFields.PROFILE_POST_ID, postId)
+                                .get(Source.SERVER)
+                        ).documents
+                        likeDocuments.forEach { likeDocument ->
+                            Tasks.await(likeDocument.reference.delete())
+                        }
+                    }
+
+                    runCatching {
+                        val commentDocuments = Tasks.await(
+                            firestore.collection(FirestoreCollections.POST_COMMENTS)
+                                .whereEqualTo(FirestoreFields.PROFILE_POST_ID, postId)
+                                .get(Source.SERVER)
+                        ).documents
+                        commentDocuments.forEach { commentDocument ->
+                            Tasks.await(commentDocument.reference.delete())
+                        }
+                    }
+
+                    profilePostRepository.delete(targetPost)
+                    true
+                }.onFailure { error ->
+                    Log.e(TAG, "Failed to delete profile post id=$postId", error)
+                }.getOrDefault(false)
+            }
+
+            if (deleted) {
+                _postsWithCover.value = _postsWithCover.value.filterNot { it.post.id == postId }
+                _postCount.value = _postsWithCover.value.size
+                if (_selectedPost.value?.id == postId) {
+                    clearPostDetail()
+                }
+                loadProfile(profileUserId = profileUserId, viewerUserId = viewerUserId)
+            }
+            onComplete(deleted)
+        }
+    }
+
     private suspend fun isFollowing(currentUserId: String, targetUserId: String): Boolean {
         val selfIds = resolveUserIdentityCandidates(currentUserId)
         val targetIds = resolveUserIdentityCandidates(targetUserId)
