@@ -57,6 +57,7 @@ import java.util.concurrent.TimeUnit
 
 private data class FriendGoingItem(
     val user: User,
+    val venueId: String,
     val venueName: String,
     val createdAt: Long
 )
@@ -66,6 +67,7 @@ private data class FriendGoingItem(
 fun NightLifeFriendsFeedScreen(
     currentUserId: String?,
     onOpenUserProfile: (String) -> Unit = {},
+    onOpenBarDetails: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -101,11 +103,15 @@ fun NightLifeFriendsFeedScreen(
             val repository = nightlifeApp?.goingRepository ?: return@withContext emptyList()
             val friendCandidates = appData.friends.filter { friendIds.contains(it.id.toString()) }
             friendCandidates.mapNotNull { friend ->
-                val latest = repository.getCurrentNightByUserId(friend.id.toString()) ?: return@mapNotNull null
-                val venueName = appData.venues.firstOrNull { it.id == latest.venueId }?.name
-                    ?: nightlifeApp.venueRepository.getById(latest.venueId)?.name
-                    ?: ""
-                FriendGoingItem(friend, venueName, latest.createdAt)
+                val latest = repository.getCurrentNightByAnyUserId(friend.id.toString()) ?: return@mapNotNull null
+                val cityCacheVenueName = nightlifeApp.venueCacheRepository.getVenueById(latest.venueId)?.name
+                val activityVenueName = nightlifeApp.activityRepository.getLatestVenueNameByVenueId(latest.venueId)
+                val venueName = resolveFriendCheckinVenueName(
+                    appVenueName = appData.venues.firstOrNull { it.id == latest.venueId }?.name,
+                    repositoryVenueName = nightlifeApp.venueRepository.getById(latest.venueId)?.name ?: cityCacheVenueName,
+                    checkinVenueName = latest.venueName ?: activityVenueName
+                )
+                FriendGoingItem(friend, latest.venueId, venueName, latest.createdAt)
             }.sortedByDescending { it.createdAt }
         }
     }
@@ -177,7 +183,7 @@ fun NightLifeFriendsFeedScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenUserProfile(item.user.id.toString()) }
+                        .clickable { onOpenBarDetails(item.venueId) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -331,4 +337,15 @@ private fun timeAgoLabel(createdAt: Long): String {
         mins < 24 * 60 -> stringResource(R.string.friends_feed_time_hours_ago, mins / 60)
         else -> stringResource(R.string.friends_feed_time_days_ago, mins / (24 * 60))
     }
+}
+
+internal fun resolveFriendCheckinVenueName(
+    appVenueName: String?,
+    repositoryVenueName: String?,
+    checkinVenueName: String?
+): String {
+    return appVenueName?.takeIf { it.isNotBlank() }
+        ?: repositoryVenueName?.takeIf { it.isNotBlank() }
+        ?: checkinVenueName?.takeIf { it.isNotBlank() }
+        ?: ""
 }

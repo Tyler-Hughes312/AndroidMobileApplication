@@ -116,6 +116,7 @@ fun NightLifeStoreScreen(
     val squarePaymentHeldMessageFormat = stringResource(R.string.store_square_payment_held_format)
     val paymentFailedMessageFormat = stringResource(R.string.store_payment_failed_format)
     val unknownErrorMessage = stringResource(R.string.store_unknown_error)
+    val submitFailedMessageFormat = stringResource(R.string.store_submit_failed_format)
     val reviewerDefaultId = stringResource(R.string.store_reviewer_default_id)
     val rejectedByReviewerNote = stringResource(R.string.store_rejected_by_reviewer)
 
@@ -496,8 +497,17 @@ fun NightLifeStoreScreen(
                     price = price,
                     qtyAvailable = qty,
                     proofUrl = proofUri
-                )
-                showPostPage = false
+                ) { result ->
+                    result.onSuccess {
+                        showPostPage = false
+                    }.onFailure { throwable ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                submitFailedMessageFormat.format(throwable.message ?: unknownErrorMessage)
+                            )
+                        }
+                    }
+                }
             }
         )
     }

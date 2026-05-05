@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
                     )
                 } else AppDataProvider(activeUserId = signedInUserId, refreshKey = settingsRefreshKey) {
                     val appData = LocalAppData.current
+                    val nightlifeApplication = application as? NightlifeApplication
                     val mapViewModel: MapViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                         factory = MapViewModelFactory(application)
                     )
@@ -184,6 +185,52 @@ class MainActivity : ComponentActivity() {
                     val totalGoingByVenueId = appData.totalGoingByVenueId
                     val selectedBarVenue = (if (mapVenues.isNotEmpty()) mapVenues else appData.venues)
                         .firstOrNull { it.id == selectedBarVenueId }
+                    val resolvedSelectedBarVenue by androidx.compose.runtime.produceState<com.yourapp.model.Venue?>(
+                        initialValue = selectedBarVenue,
+                        selectedBarVenueId,
+                        appData.venues,
+                        mapVenues,
+                        settingsRefreshKey
+                    ) {
+                        value = withContext(Dispatchers.IO) {
+                            val venueId = selectedBarVenueId ?: return@withContext null
+                            selectedBarVenue
+                                ?: appData.venues.firstOrNull { it.id == venueId }
+                                ?: mapVenues.firstOrNull { it.id == venueId }
+                                ?: nightlifeApplication?.venueRepository?.getById(venueId)
+                                ?: nightlifeApplication?.venueCacheRepository?.getVenueById(venueId)
+                                ?: nightlifeApplication?.activityRepository?.getLatestVenueNameByVenueId(venueId)?.let { venueName ->
+                                    com.yourapp.model.Venue(
+                                        id = venueId,
+                                        name = venueName,
+                                        latitude = 0.0,
+                                        longitude = 0.0,
+                                        address = null,
+                                        rating = null,
+                                        userRatingCount = null,
+                                        type = "Bar",
+                                        types = null,
+                                        lastUpdated = System.currentTimeMillis()
+                                    )
+                                }
+                                ?: nightlifeApplication?.goingRepository?.getCurrentNightAll()
+                                    ?.firstOrNull { it.venueId == venueId }
+                                    ?.let { going ->
+                                        com.yourapp.model.Venue(
+                                            id = going.venueId,
+                                            name = going.venueName?.takeIf { it.isNotBlank() } ?: "Unknown bar",
+                                            latitude = 0.0,
+                                            longitude = 0.0,
+                                            address = null,
+                                            rating = null,
+                                            userRatingCount = null,
+                                            type = "Bar",
+                                            types = null,
+                                            lastUpdated = going.createdAt
+                                        )
+                                    }
+                        }
+                    }
                     val venueSourceForHome = if (mapVenues.isNotEmpty()) mapVenues else appData.venues
                     val barsFromDb = venueSourceForHome
                         .sortedByDescending { totalGoingByVenueId[it.id] ?: 0 }
@@ -262,6 +309,9 @@ class MainActivity : ComponentActivity() {
                                     currentPage = 4
                                     selectedProfileSubScreen = ProfileSubScreen.None
                                     selectedProfileUserId = userId
+                                },
+                                onOpenBarDetails = { venueId ->
+                                    selectedBarVenueId = venueId
                                 },
                                 onBack = { showFriendsFeed = false }
                             )
@@ -490,9 +540,9 @@ class MainActivity : ComponentActivity() {
                     }
                     }
 
-                    if (selectedBarVenue != null) {
+                    if (resolvedSelectedBarVenue != null) {
                         BarDetailsBottomSheet(
-                            venue = selectedBarVenue,
+                            venue = resolvedSelectedBarVenue!!,
                             onDismiss = { selectedBarVenueId = null },
                             onOpenTickets = {
                                 selectedBarVenueId = null
@@ -508,7 +558,12 @@ class MainActivity : ComponentActivity() {
                                         val now = System.currentTimeMillis()
                                         runCatching {
                                             nightlifeApplication.venueRepository.add(venue)
-                                            nightlifeApplication.goingRepository.checkIn(userId = userId, venueId = venue.id, createdAt = now)
+                                            nightlifeApplication.goingRepository.checkIn(
+                                                userId = userId,
+                                                venueId = venue.id,
+                                                venueName = venue.name,
+                                                createdAt = now
+                                            )
                                             nightlifeApplication.activityRepository.add(
                                                 Activity(
                                                     authorId = userId,
@@ -600,11 +655,20 @@ class MainActivity : ComponentActivity() {
                             ).documents.firstOrNull()
                         }.getOrNull()?.let { currentUserIds += it.id }
 
-                        val firebaseFriendships = currentUserIds.flatMap { userId ->
+                        val outgoingFriendshipDocs = currentUserIds.flatMap { userId ->
                             runCatching {
                                 Tasks.await(
                                     firestore.collection(FirestoreCollections.FRIENDSHIPS)
                                         .whereEqualTo(FirestoreFields.USER_ID, userId)
+                                        .get()
+                                ).documents
+                            }.getOrDefault(emptyList())
+                        }
+                        val incomingFriendshipDocs = currentUserIds.flatMap { userId ->
+                            runCatching {
+                                Tasks.await(
+                                    firestore.collection(FirestoreCollections.FRIENDSHIPS)
+                                        .whereEqualTo(FirestoreFields.FRIEND_ID, userId)
                                         .get()
                                 ).documents
                             }.getOrDefault(emptyList())
@@ -620,11 +684,23 @@ class MainActivity : ComponentActivity() {
                                 ).documents.mapNotNull { it.getString(FirestoreFields.TO_USER_ID) }
                             }.getOrDefault(emptyList())
                         }
+                        val acceptedRequestSources = currentUserIds.flatMap { userId ->
+                            runCatching {
+                                Tasks.await(
+                                    firestore.collection(FirestoreCollections.FRIEND_REQUESTS)
+                                        .whereEqualTo(FirestoreFields.TO_USER_ID, userId)
+                                        .whereEqualTo(FirestoreFields.ACCEPTED, true)
+                                        .get()
+                                ).documents.mapNotNull { it.getString(FirestoreFields.FROM_USER_ID) }
+                            }.getOrDefault(emptyList())
+                        }
 
-                        val friendIds = (
-                            firebaseFriendships.mapNotNull { it.getString(FirestoreFields.FRIEND_ID) } +
-                                acceptedRequestTargets
-                            ).distinct()
+                        val friendIds = mergeFriendIdentityIds(
+                            outgoingFriendIds = outgoingFriendshipDocs.mapNotNull { it.getString(FirestoreFields.FRIEND_ID) },
+                            incomingFriendIds = incomingFriendshipDocs.mapNotNull { it.getString(FirestoreFields.USER_ID) },
+                            acceptedRequestTargets = acceptedRequestTargets,
+                            acceptedRequestSources = acceptedRequestSources
+                        )
                         friendIds.mapNotNull { friendId ->
                             val remoteFriendByLocalId = runCatching {
                                 Tasks.await(
@@ -1384,4 +1460,21 @@ class MainActivity : ComponentActivity() {
 
         return firestoreUpdated
     }
+}
+
+internal fun mergeFriendIdentityIds(
+    outgoingFriendIds: List<String>,
+    incomingFriendIds: List<String>,
+    acceptedRequestTargets: List<String>,
+    acceptedRequestSources: List<String>
+): List<String> {
+    return (
+        outgoingFriendIds +
+            incomingFriendIds +
+            acceptedRequestTargets +
+            acceptedRequestSources
+        )
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
 }
