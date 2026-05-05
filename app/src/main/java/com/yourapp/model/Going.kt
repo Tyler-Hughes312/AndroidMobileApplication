@@ -17,5 +17,6 @@ data class Going(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val userId: String,
     val venueId: String,
+    val venueName: String? = null,
     val createdAt: Long
 )

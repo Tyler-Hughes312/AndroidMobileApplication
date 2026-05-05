@@ -1,7 +1,9 @@
 package com.yourapp.repository
 
 import android.util.Log
+import com.google.android.gms.maps.model.LatLng
 import com.google.android.libraries.places.api.model.Place
+import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.PlacesClient
 import com.google.android.libraries.places.api.net.SearchByTextRequest
 import com.yourapp.dao.VenueDao
@@ -17,7 +19,44 @@ class VenueRepository(
     private val venueDao: VenueDao,
     private val placesClient: PlacesClient?
 ) {
-    suspend fun getById(id: String): Venue? = venueDao.getById(id)
+    suspend fun getById(id: String): Venue? {
+        val cachedVenue = venueDao.getById(id)
+        if (cachedVenue != null) return cachedVenue
+        val client = placesClient ?: return null
+        val fetched = runCatching {
+            val placeFields = listOf(
+                Place.Field.ID,
+                Place.Field.DISPLAY_NAME,
+                Place.Field.LOCATION,
+                Place.Field.FORMATTED_ADDRESS,
+                Place.Field.RATING,
+                Place.Field.USER_RATING_COUNT,
+                Place.Field.TYPES
+            )
+            val request = FetchPlaceRequest.builder(id, placeFields).build()
+            val place = client.fetchPlace(request).await().place
+            val placeId = place.id ?: return@runCatching null
+            val latLng: LatLng = place.location ?: return@runCatching null
+            Venue(
+                id = placeId,
+                name = place.displayName ?: "Unknown",
+                latitude = latLng.latitude,
+                longitude = latLng.longitude,
+                address = place.formattedAddress,
+                rating = place.rating,
+                userRatingCount = place.userRatingCount,
+                type = if (place.placeTypes?.contains("night_club") == true) "Club" else "Bar",
+                types = place.placeTypes?.joinToString(","),
+                lastUpdated = System.currentTimeMillis()
+            )
+        }.onFailure {
+            Log.w("VenueRepo", "Fetch by id failed id=$id", it)
+        }.getOrNull()
+        if (fetched != null) {
+            runCatching { venueDao.insert(fetched) }
+        }
+        return fetched
+    }
     suspend fun getAll(): List<Venue> = venueDao.getAll()
     suspend fun add(venue: Venue) { venueDao.insert(venue) }
     suspend fun update(venue: Venue) { venueDao.update(venue) }
