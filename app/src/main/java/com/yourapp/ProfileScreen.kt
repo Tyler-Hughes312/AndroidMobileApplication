@@ -64,6 +64,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -829,6 +830,8 @@ fun NightLifeProfilePostDetailScreen(
                     var likedByCurrentUser by remember(post.id, activeUserId) { mutableStateOf(false) }
                     var likeCount by remember(post.id) { mutableStateOf(0) }
                     var isSubmittingComment by remember(post.id) { mutableStateOf(false) }
+                    var isDeletingPost by remember(post.id) { mutableStateOf(false) }
+                    val canDeletePost = !currentUserId.isNullOrBlank() && post.userId == currentUserId
 
                     LaunchedEffect(post.id, activeUserId) {
                         val loaded = withContext(Dispatchers.IO) {
@@ -894,6 +897,29 @@ fun NightLifeProfilePostDetailScreen(
                                         imageVector = Icons.Filled.FavoriteBorder,
                                         contentDescription = "Like",
                                         tint = if (likedByCurrentUser) Color(0xFFDC2626) else NightLifeStyle.TextPrimary
+                                    )
+                                }
+                            }
+                            if (canDeletePost) {
+                                TextButton(
+                                    onClick = {
+                                        postDetailScope.launch {
+                                            isDeletingPost = true
+                                            viewModel.deletePost(
+                                                profileUserId = profileUserId ?: post.userId,
+                                                postId = post.id,
+                                                viewerUserId = currentUserId
+                                            ) { deleted ->
+                                                if (deleted) onBack()
+                                            }
+                                            isDeletingPost = false
+                                        }
+                                    },
+                                    enabled = !isDeletingPost
+                                ) {
+                                    Text(
+                                        text = if (isDeletingPost) "Deleting..." else "Delete post",
+                                        color = Color(0xFFDC2626)
                                     )
                                 }
                             }
@@ -1201,6 +1227,19 @@ private fun AddPostSheet(
     var selectedImageUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var venueMenuExpanded by remember { mutableStateOf(false) }
     var selectedVenue by remember { mutableStateOf<Venue?>(null) }
+    var venueSearchQuery by remember { mutableStateOf("") }
+    val filteredVenues = remember(venues, venueSearchQuery) {
+        val normalizedVenueSearchQuery = venueSearchQuery.trim().lowercase()
+        venues
+            .sortedBy { it.name }
+            .filter { venue ->
+                normalizedVenueSearchQuery.isEmpty() ||
+                    venue.name.lowercase().contains(normalizedVenueSearchQuery) ||
+                    (venue.address?.lowercase()?.contains(normalizedVenueSearchQuery) == true) ||
+                    venue.type.lowercase().contains(normalizedVenueSearchQuery) ||
+                    (venue.types?.lowercase()?.contains(normalizedVenueSearchQuery) == true)
+            }
+    }
     val pickImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 8)
     ) { uris ->
@@ -1275,13 +1314,19 @@ private fun AddPostSheet(
                 onExpandedChange = { venueMenuExpanded = !venueMenuExpanded }
             ) {
                 OutlinedTextField(
-                    value = selectedVenue?.name ?: "Tag a bar or club (optional)",
-                    onValueChange = {},
-                    readOnly = true,
+                    value = venueSearchQuery,
+                    onValueChange = {
+                        venueSearchQuery = it
+                        if (!venueMenuExpanded) venueMenuExpanded = true
+                        if (selectedVenue != null && it != selectedVenue?.name) {
+                            selectedVenue = null
+                        }
+                    },
                     modifier = Modifier
                         .menuAnchor()
                         .fillMaxWidth(),
                     label = { Text("Tagged venue") },
+                    placeholder = { Text("Search bar/club (optional)") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = venueMenuExpanded) },
                     colors = profileOutlinedFieldColors()
                 )
@@ -1293,14 +1338,21 @@ private fun AddPostSheet(
                         text = { Text("No venue tag") },
                         onClick = {
                             selectedVenue = null
+                            venueSearchQuery = ""
                             venueMenuExpanded = false
                         }
                     )
-                    venues.sortedBy { it.name }.forEach { venue ->
+                    filteredVenues.forEach { venue ->
                         DropdownMenuItem(
-                            text = { Text(venue.name) },
+                            text = {
+                                Text(
+                                    if (venue.address.isNullOrBlank()) venue.name
+                                    else "${venue.name} • ${venue.address}"
+                                )
+                            },
                             onClick = {
                                 selectedVenue = venue
+                                venueSearchQuery = venue.name
                                 venueMenuExpanded = false
                             }
                         )

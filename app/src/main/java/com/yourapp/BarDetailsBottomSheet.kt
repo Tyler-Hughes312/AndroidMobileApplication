@@ -128,6 +128,10 @@ fun BarDetailsBottomSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatChip(label = stringResource(R.string.bar_details_total_going), value = goingUserIds.distinct().size.toString())
                 StatChip(label = stringResource(R.string.bar_details_friends_going), value = friendsGoing.size.toString())
+                StatChip(
+                    label = "Google rating",
+                    value = venue.rating?.let { String.format("%.1f", it) } ?: "N/A"
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -196,13 +200,31 @@ fun BarDetailsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Reviews", style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
+            Text(text = "Rating", style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
-            ReviewCard(
-                author = "System",
-                rating = 0,
-                body = "No reviews yet. Be the first to leave one."
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "Google Places",
+                        fontWeight = FontWeight.SemiBold,
+                        color = NightLifeStyle.TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = venue.rating?.let { String.format("%.1f / 5.0", it) } ?: "No Google rating available",
+                        color = NightLifeStyle.TextSecondary,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "Ratings count: ${venue.userRatingCount ?: 0}",
+                        color = NightLifeStyle.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
 
             if (matchingTickets.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(18.dp))
@@ -243,20 +265,6 @@ private fun StatChip(label: String, value: String) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(value, fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
             Text(label, color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-private fun ReviewCard(author: String, rating: Int, body: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(stringResource(R.string.bar_details_rating_format, author, rating), fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(body, color = NightLifeStyle.TextSecondary, fontSize = 13.sp)
         }
     }
 }
