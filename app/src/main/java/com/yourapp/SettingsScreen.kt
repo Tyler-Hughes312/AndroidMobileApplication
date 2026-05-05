@@ -18,15 +18,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -63,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.yourapp.model.User
 import com.yourapp.profile.clampAvatarOffset
 import com.yourapp.profile.renderAvatarCropBitmap
+import com.yourapp.ui.theme.NightLifeStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -80,7 +84,7 @@ fun NightLifeSettingsScreen(
 ) {
     val context = LocalContext.current
     var displayName by remember(currentUser?.id) { mutableStateOf(currentUser?.displayName ?: "") }
-    var bio by remember(currentUser?.id) { mutableStateOf(currentUser?.bio ?: "") }
+    var bio by remember(currentUser?.id) { mutableStateOf((currentUser?.bio ?: "").take(MAX_BIO_CHARACTERS)) }
     var isPrivate by remember(currentUser?.id) { mutableStateOf(currentUser?.isPrivate ?: false) }
     var pickedPhotoUri by remember(currentUser?.id) { mutableStateOf<Uri?>(null) }
     var selectedPhotoBytes by remember(currentUser?.id) { mutableStateOf<ByteArray?>(null) }
@@ -100,35 +104,36 @@ fun NightLifeSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                title = { Text("Settings", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = NightLifeStyle.TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = NightLifeStyle.TextPrimary)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface)
             )
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(NightLifeStyle.ScreenBackground)
                 .padding(padding)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Account", fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+                    Text("Account", fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("Email: ${currentUser?.email ?: "Unknown"}", color = Color(0xFF334155))
+                    Text("Email: ${currentUser?.email ?: "Unknown"}", color = NightLifeStyle.TextSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         "Member since: ${formatDate(currentUser?.createdAt)}",
-                        color = Color(0xFF64748B),
+                        color = NightLifeStyle.TextSecondary,
                         fontSize = 12.sp
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -140,6 +145,7 @@ fun NightLifeSettingsScreen(
                                 )
                             )
                         },
+                        colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -153,7 +159,7 @@ fun NightLifeSettingsScreen(
                             modifier = Modifier
                                 .size(88.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFE2E8F0))
+                                .background(NightLifeStyle.MutedSurface)
                         ) {
                             Image(
                                 bitmap = bitmap.asImageBitmap(),
@@ -169,44 +175,53 @@ fun NightLifeSettingsScreen(
                         onValueChange = { displayName = it },
                         label = { Text("Display name") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = nightlifeTextFieldColors()
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = bio,
-                        onValueChange = { bio = it },
+                        onValueChange = { bio = it.take(MAX_BIO_CHARACTERS) },
                         label = { Text("Bio") },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = nightlifeTextFieldColors(),
+                        supportingText = {
+                            Text(
+                                text = "${bio.length}/$MAX_BIO_CHARACTERS",
+                                color = NightLifeStyle.TextSecondary
+                            )
+                        }
                     )
                 }
             }
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Privacy", fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+                    Text("Privacy", fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         if (isPrivate) "Private account (followers only)" else "Public account",
-                        color = Color(0xFF334155)
+                        color = NightLifeStyle.TextSecondary
                     )
                     Switch(
                         checked = isPrivate,
-                        onCheckedChange = { isPrivate = it }
+                        onCheckedChange = { isPrivate = it },
+                        colors = nightlifeSwitchColors()
                     )
                 }
             }
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("App", fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+                    Text("App", fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Night mode and notification preferences are coming soon.", color = Color(0xFF64748B))
+                    Text("Night mode and notification preferences are coming soon.", color = NightLifeStyle.TextSecondary)
                 }
             }
 
@@ -214,12 +229,13 @@ fun NightLifeSettingsScreen(
                 onClick = {
                     onSaveProfile(
                         displayName.trim().takeIf { it.isNotBlank() },
-                        bio.trim().takeIf { it.isNotBlank() },
+                        bio.trim().take(MAX_BIO_CHARACTERS).takeIf { it.isNotBlank() },
                         isPrivate,
                         selectedPhotoBytes
                     )
                 },
                 enabled = !isSaving && currentUser != null,
+                colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (isSaving) "Saving..." else "Save settings")
@@ -227,6 +243,7 @@ fun NightLifeSettingsScreen(
 
             Button(
                 onClick = onLogout,
+                colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.AccentDeep),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Logout")
@@ -252,6 +269,30 @@ private fun formatDate(epochMillis: Long?): String {
     return SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(epochMillis))
 }
 
+private const val MAX_BIO_CHARACTERS = 300
+
+@Composable
+private fun nightlifeTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = NightLifeStyle.Surface,
+    unfocusedContainerColor = NightLifeStyle.Surface,
+    focusedBorderColor = NightLifeStyle.Cyan,
+    unfocusedBorderColor = NightLifeStyle.MutedSurface,
+    focusedLabelColor = NightLifeStyle.Cyan,
+    unfocusedLabelColor = NightLifeStyle.TextSecondary,
+    focusedTextColor = NightLifeStyle.TextPrimary,
+    unfocusedTextColor = NightLifeStyle.TextPrimary,
+    cursorColor = NightLifeStyle.Cyan
+)
+
+@Composable
+private fun nightlifeSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = NightLifeStyle.Cyan,
+    checkedTrackColor = NightLifeStyle.AccentDeep,
+    uncheckedThumbColor = NightLifeStyle.NavInactive,
+    uncheckedTrackColor = NightLifeStyle.MutedSurface,
+    uncheckedBorderColor = NightLifeStyle.TextSecondary
+)
+
 @Composable
 private fun ProfilePhotoCropDialog(
     sourceUri: Uri,
@@ -268,18 +309,18 @@ private fun ProfilePhotoCropDialog(
     val viewportPx = 280f
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Card(colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Position profile thumbnail", fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
-                Text("Drag and zoom to choose what appears in the circle.", color = Color(0xFF64748B), fontSize = 12.sp)
+                Text("Position profile thumbnail", fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
+                Text("Drag and zoom to choose what appears in the circle.", color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                 Box(
                     modifier = Modifier
                         .size(280.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFE2E8F0))
+                        .background(NightLifeStyle.MutedSurface)
                         .border(1.dp, Color(0xFFCBD5E1), CircleShape)
                 ) {
                     sourceBitmap?.let { bitmap ->
@@ -336,7 +377,7 @@ private fun ProfilePhotoCropDialog(
                         }
                     }
                 }
-                Text("Zoom", color = Color(0xFF334155), fontSize = 12.sp)
+                Text("Zoom", color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                 Slider(
                     value = zoom,
                     onValueChange = { nextZoom ->

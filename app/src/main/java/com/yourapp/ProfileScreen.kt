@@ -193,11 +193,11 @@ fun NightLifeProfileScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = NightLifeStyle.TextPrimary) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = NightLifeStyle.TextSecondary)
                     }
                 }
             )
@@ -280,7 +280,7 @@ fun NightLifeProfileScreen(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFE2E8F0), CircleShape),
+                            .background(NightLifeStyle.ElevatedSurface, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         if (!profileUser?.avatarUrl.isNullOrBlank()) {
@@ -292,7 +292,7 @@ fun NightLifeProfileScreen(
                         } else {
                             Text(
                                 text = (profileUser?.displayName?.firstOrNull()?.uppercase() ?: "P"),
-                                color = Color(0xFF334155),
+                                color = NightLifeStyle.CyanSoft,
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -309,13 +309,13 @@ fun NightLifeProfileScreen(
                     }
                     Text(
                         text = displayName,
-                        color = Color(0xFF1E293B),
+                        color = NightLifeStyle.TextPrimary,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = subtitle,
-                        color = Color.Gray,
+                        color = NightLifeStyle.TextSecondary,
                         fontSize = 14.sp,
                         modifier = Modifier.padding(top = 4.dp)
                     )
@@ -325,13 +325,13 @@ fun NightLifeProfileScreen(
                             modifier = Modifier
                                 .fillMaxWidth(0.65f)
                                 .height(14.dp)
-                                .background(Color(0xFFE2E8F0), RoundedCornerShape(7.dp))
+                                .background(NightLifeStyle.MutedSurface, RoundedCornerShape(7.dp))
                         )
                     }
                     profileUser?.bio?.takeIf { it.isNotBlank() }?.let { bio ->
                         Text(
                             text = bio,
-                            color = Color(0xFF475569),
+                            color = NightLifeStyle.TextSecondary,
                             fontSize = 14.sp,
                             modifier = Modifier.padding(top = 6.dp)
                         )
@@ -377,8 +377,8 @@ fun NightLifeProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(text = postCount.toString(), fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
-                            Text(text = "Posts", color = Color.Gray, fontSize = 12.sp)
+                            Text(text = postCount.toString(), fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
+                            Text(text = "Posts", color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                         }
                         Button(onClick = onOpenFollowers) {
                             Text("$followerCount followers")
@@ -400,7 +400,7 @@ fun NightLifeProfileScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(34.dp)
-                                    .background(Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                                    .background(NightLifeStyle.MutedSurface, RoundedCornerShape(12.dp))
                             )
                         }
                     }
@@ -412,12 +412,12 @@ fun NightLifeProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .background(Color.White, RoundedCornerShape(14.dp))
+                            .background(NightLifeStyle.ElevatedSurface, RoundedCornerShape(14.dp))
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Text(
                             text = "Follow Requests",
-                            color = Color(0xFF1E293B),
+                            color = NightLifeStyle.TextPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -425,7 +425,7 @@ fun NightLifeProfileScreen(
                         if (pendingRequests.isEmpty()) {
                             Text(
                                 text = "No pending follow requests.",
-                                color = Color.Gray,
+                                color = NightLifeStyle.TextSecondary,
                                 fontSize = 13.sp
                             )
                         } else {
@@ -440,13 +440,13 @@ fun NightLifeProfileScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = request.fromUserDisplayName,
-                                            color = Color(0xFF1E293B),
+                                            color = NightLifeStyle.TextPrimary,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         if (request.fromUserEmail.isNotBlank()) {
                                             Text(
                                                 text = request.fromUserEmail,
-                                                color = Color.Gray,
+                                                color = NightLifeStyle.TextSecondary,
                                                 fontSize = 12.sp
                                             )
                                         }
@@ -471,12 +471,12 @@ fun NightLifeProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .background(Color(0xFF6366F1), RoundedCornerShape(14.dp))
+                            .background(NightLifeStyle.CardSurface, RoundedCornerShape(14.dp))
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.profile_where_they_are_going),
-                            color = Color.White,
+                            color = NightLifeStyle.CyanSoft,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -484,7 +484,7 @@ fun NightLifeProfileScreen(
                         if (activeVenue == null) {
                             Text(
                                 text = "No spots selected for tonight yet.",
-                                color = Color(0xFFE0E7FF),
+                                color = NightLifeStyle.TextSecondary,
                                 fontSize = 13.sp
                             )
                         } else {
@@ -496,13 +496,13 @@ fun NightLifeProfileScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = activeVenue!!.name,
-                                        color = Color.White,
+                                        color = NightLifeStyle.TextPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
                                     Text(
                                         text = activeVenue!!.address ?: "Address unavailable",
-                                        color = Color(0xFFE0E7FF),
+                                        color = NightLifeStyle.TextSecondary,
                                         fontSize = 12.sp
                                     )
                                 }
@@ -516,7 +516,7 @@ fun NightLifeProfileScreen(
                 item {
                     Text(
                         text = "Posts",
-                        color = Color(0xFF1E293B),
+                        color = NightLifeStyle.TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
@@ -526,7 +526,7 @@ fun NightLifeProfileScreen(
                     item {
                         Text(
                             text = "No posts yet.",
-                            color = Color.Gray,
+                            color = NightLifeStyle.TextSecondary,
                             fontSize = 14.sp,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
@@ -544,7 +544,7 @@ fun NightLifeProfileScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)
-                                        .background(Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                        .background(NightLifeStyle.MutedSurface, RoundedCornerShape(8.dp))
                                         .clickable { onOpenPostDetail(postWithCover.post.id) },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -567,7 +567,7 @@ fun NightLifeProfileScreen(
                 item {
                     Text(
                         text = "This private profile requires approved follow to view location and posts.",
-                        color = Color.Gray,
+                        color = NightLifeStyle.TextSecondary,
                         fontSize = 14.sp,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
                     )

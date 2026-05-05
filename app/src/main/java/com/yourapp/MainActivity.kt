@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,10 +41,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
@@ -82,6 +87,7 @@ import com.yourapp.model.User
 import com.yourapp.model.Going
 import com.yourapp.model.Activity
 import com.yourapp.ui.theme.AndroidNightlifeAppTheme
+import com.yourapp.ui.theme.NightLifeStyle
 import com.yourapp.viewmodel.MapViewModel
 import com.yourapp.viewmodel.MapViewModelFactory
 import kotlinx.coroutines.Dispatchers
@@ -154,7 +160,7 @@ class MainActivity : ComponentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.White)
+                            .background(NightLifeStyle.ScreenBackground)
                     )
                 } else if (signedInUserId == null) {
                     NightLifeAuthScreen(
@@ -768,21 +774,24 @@ class MainActivity : ComponentActivity() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.White)
+                .background(NightLifeStyle.ScreenBackground)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = if (isRegisterMode) "Create account" else "Sign in",
                 fontWeight = FontWeight.Bold,
-                fontSize = 24.sp
+                fontSize = 24.sp,
+                color = NightLifeStyle.TextPrimary
             )
             Spacer(modifier = Modifier.height(16.dp))
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
                 label = { Text("Email") },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                colors = nightlifeAuthTextFieldColors()
             )
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedTextField(
@@ -798,7 +807,8 @@ class MainActivity : ComponentActivity() {
                     IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
                         Icon(
                             imageVector = if (isPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (isPasswordVisible) "Hide password" else "Show password"
+                            contentDescription = if (isPasswordVisible) "Hide password" else "Show password",
+                            tint = NightLifeStyle.TextSecondary
                         )
                     }
                 },
@@ -806,13 +816,14 @@ class MainActivity : ComponentActivity() {
                     .fillMaxWidth()
                     .onFocusChanged { focusState ->
                         if (focusState.isFocused) hasPasswordFieldBeenFocused = true
-                    }
+                    },
+                colors = nightlifeAuthTextFieldColors()
             )
             if (isRegisterMode && (hasPasswordFieldBeenFocused || password.isNotBlank())) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = AuthMessages.WEAK_PASSWORD,
-                    color = if (isValidRegistrationPassword(password)) Color(0xFF0F766E) else Color(0xFFB91C1C),
+                    color = if (isValidRegistrationPassword(password)) NightLifeStyle.Success else NightLifeStyle.Warning,
                     fontSize = 12.sp
                 )
             }
@@ -831,17 +842,19 @@ class MainActivity : ComponentActivity() {
                         IconButton(onClick = { isConfirmPasswordVisible = !isConfirmPasswordVisible }) {
                             Icon(
                                 imageVector = if (isConfirmPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = if (isConfirmPasswordVisible) "Hide password" else "Show password"
+                                contentDescription = if (isConfirmPasswordVisible) "Hide password" else "Show password",
+                                tint = NightLifeStyle.TextSecondary
                             )
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = nightlifeAuthTextFieldColors()
                 )
                 if (confirmPassword.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = if (confirmPassword == password) "Passwords match." else AuthMessages.PASSWORDS_DO_NOT_MATCH,
-                        color = if (confirmPassword == password) Color(0xFF0F766E) else Color(0xFFB91C1C),
+                        color = if (confirmPassword == password) NightLifeStyle.Success else NightLifeStyle.Warning,
                         fontSize = 12.sp
                     )
                 }
@@ -850,24 +863,33 @@ class MainActivity : ComponentActivity() {
                     value = displayName,
                     onValueChange = { displayName = it },
                     label = { Text("Display name (optional)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = nightlifeAuthTextFieldColors()
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = bio,
-                    onValueChange = { bio = it },
+                    onValueChange = { bio = it.take(AuthDefaults.MAX_BIO_CHARACTERS) },
                     label = { Text("Bio (optional)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = nightlifeAuthTextFieldColors(),
+                    supportingText = {
+                        Text(
+                            text = "${bio.length}/${AuthDefaults.MAX_BIO_CHARACTERS}",
+                            color = NightLifeStyle.TextSecondary
+                        )
+                    }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = if (isPrivateAccount) "Private account (followers only)" else "Public account",
-                    color = Color(0xFF334155),
+                    color = NightLifeStyle.TextSecondary,
                     fontSize = 13.sp
                 )
                 Switch(
                     checked = isPrivateAccount,
-                    onCheckedChange = { isPrivateAccount = it }
+                    onCheckedChange = { isPrivateAccount = it },
+                    colors = nightlifeAuthSwitchColors()
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
@@ -878,20 +900,21 @@ class MainActivity : ComponentActivity() {
                             )
                         )
                     },
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (selectedPhotoUri == null) "Add profile photo" else "Change profile photo")
                 }
                 if (selectedPhotoUri != null) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Profile photo selected")
+                    Text("Profile photo selected", color = NightLifeStyle.TextSecondary)
                 }
             }
             error?.let {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = it,
-                    color = Color(0xFFB91C1C),
+                    color = NightLifeStyle.Warning,
                     fontSize = 13.sp
                 )
             }
@@ -931,7 +954,7 @@ class MainActivity : ComponentActivity() {
                                     val localUserId = uuidFromFirebaseUserId(firebaseUserId)
                                     val now = System.currentTimeMillis()
                                     val normalizedDisplayName = displayName.trim().takeIf { it.isNotBlank() }
-                                    val normalizedBio = bio.trim().takeIf { it.isNotBlank() }
+                                    val normalizedBio = bio.trim().take(AuthDefaults.MAX_BIO_CHARACTERS).takeIf { it.isNotBlank() }
                                     val avatarUrl = selectedPhotoUri?.let { uri ->
                                         val avatarBytes = readUriBytes(context, uri) ?: return@let null
                                         uploadAuthAvatarToStorage(
@@ -1060,6 +1083,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
+                colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (isRegisterMode) "Create account" else "Sign in")
@@ -1081,7 +1105,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 Text(
                     if (isRegisterMode) "Already have an account? Sign in"
-                    else "No account? Create one"
+                    else "No account? Create one",
+                    color = NightLifeStyle.Cyan
                 )
             }
             if (!isRegisterMode) {
@@ -1094,6 +1119,7 @@ class MainActivity : ComponentActivity() {
                                 googleSignInLauncher.launch(googleSignInClient.signInIntent)
                             }
                     },
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.AccentDeep),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Continue with Google")
@@ -1101,6 +1127,28 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    @Composable
+    private fun nightlifeAuthTextFieldColors() = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = NightLifeStyle.Surface,
+        unfocusedContainerColor = NightLifeStyle.Surface,
+        focusedBorderColor = NightLifeStyle.Cyan,
+        unfocusedBorderColor = NightLifeStyle.MutedSurface,
+        focusedLabelColor = NightLifeStyle.Cyan,
+        unfocusedLabelColor = NightLifeStyle.TextSecondary,
+        focusedTextColor = NightLifeStyle.TextPrimary,
+        unfocusedTextColor = NightLifeStyle.TextPrimary,
+        cursorColor = NightLifeStyle.Cyan
+    )
+
+    @Composable
+    private fun nightlifeAuthSwitchColors() = SwitchDefaults.colors(
+        checkedThumbColor = NightLifeStyle.Cyan,
+        checkedTrackColor = NightLifeStyle.AccentDeep,
+        uncheckedThumbColor = NightLifeStyle.NavInactive,
+        uncheckedTrackColor = NightLifeStyle.MutedSurface,
+        uncheckedBorderColor = NightLifeStyle.TextSecondary
+    )
 
     private fun uuidFromFirebaseUserId(firebaseUserId: String): String {
         return UUID.nameUUIDFromBytes(firebaseUserId.toByteArray()).toString()

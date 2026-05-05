@@ -144,7 +144,7 @@ fun NightLifeStoreScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.store_marketplace_title), fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.store_marketplace_title), fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     TextButton(
@@ -156,10 +156,10 @@ fun NightLifeStoreScreen(
                             }
                         }
                     ) {
-                        Text(stringResource(R.string.store_post_ticket))
+                        Text(stringResource(R.string.store_post_ticket), color = NightLifeStyle.Cyan)
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings))
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings), tint = NightLifeStyle.TextSecondary)
                     }
                 }
             )
@@ -199,6 +199,7 @@ fun NightLifeStoreScreen(
             if (!currentUserId.isNullOrBlank()) {
                 Button(
                     onClick = { showPostPage = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -212,21 +213,21 @@ fun NightLifeStoreScreen(
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(16.dp),
-                color = Color(0xFF1E293B)
+                color = NightLifeStyle.TextPrimary
             )
             if (activeListings.isNotEmpty()) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(stringResource(R.string.store_marketplace_average), fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
+                        Text(stringResource(R.string.store_marketplace_average), fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                         Text(
                             stringResource(R.string.store_marketplace_average_format, marketAveragePrice),
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF7C3AED)
+                            color = NightLifeStyle.Cyan
                         )
                     }
                 }
@@ -245,24 +246,24 @@ fun NightLifeStoreScreen(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Color(0xFF334155)
+                    color = NightLifeStyle.TextPrimary
                 )
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(stringResource(R.string.store_escrow_funds), fontWeight = FontWeight.SemiBold, color = Color(0xFF334155))
+                        Text(stringResource(R.string.store_escrow_funds), fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                         Text(
                             stringResource(R.string.store_held_funds_format, escrowHeldTotal),
-                            color = Color(0xFF7C3AED),
+                            color = NightLifeStyle.Cyan,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             stringResource(R.string.store_released_funds_format, escrowReleasedTotal),
-                            color = Color(0xFF0F766E),
+                            color = NightLifeStyle.Success,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -275,19 +276,19 @@ fun NightLifeStoreScreen(
                     items(myListings) { listing ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                            colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(listing.eventName, fontWeight = FontWeight.SemiBold)
+                                Text(listing.eventName, fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                                 Text(
                                     stringResource(R.string.store_verification_format, listing.verificationStatus),
                                     fontSize = 12.sp,
-                                    color = Color(0xFF64748B)
+                                    color = NightLifeStyle.TextSecondary
                                 )
                                 Text(
                                     stringResource(R.string.store_payout_format, listing.payoutStatus),
                                     fontSize = 12.sp,
-                                    color = Color(0xFF64748B)
+                                    color = NightLifeStyle.TextSecondary
                                 )
                             }
                         }
@@ -302,7 +303,7 @@ fun NightLifeStoreScreen(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Color(0xFF334155)
+                    color = NightLifeStyle.TextPrimary
                 )
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 220.dp),
@@ -313,14 +314,14 @@ fun NightLifeStoreScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                            colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(listing.eventName, fontWeight = FontWeight.SemiBold)
+                                Text(listing.eventName, fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                                 Text(
                                     stringResource(R.string.store_payment_format, listing.paymentStatus),
                                     fontSize = 12.sp,
-                                    color = Color(0xFF64748B)
+                                    color = NightLifeStyle.TextSecondary
                                 )
                                 if (listing.payoutStatus == PayoutStatuses.HELD && listing.buyerConfirmedAt == null) {
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -341,7 +342,7 @@ fun NightLifeStoreScreen(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Color(0xFF334155)
+                    color = NightLifeStyle.TextPrimary
                 )
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 180.dp),
@@ -352,7 +353,7 @@ fun NightLifeStoreScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                            colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -365,18 +366,18 @@ fun NightLifeStoreScreen(
                                     Text(
                                         text = ticket.eventName ?: stringResource(R.string.store_event_ticket_fallback),
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF1E293B)
+                                        color = NightLifeStyle.TextPrimary
                                     )
                                     Text(
                                         text = ticket.venue ?: stringResource(R.string.store_unknown_venue),
                                         fontSize = 12.sp,
-                                        color = Color(0xFF64748B)
+                                        color = NightLifeStyle.TextSecondary
                                     )
                                 }
                                 Text(
                                     text = "x${ticket.qty}",
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF7C3AED)
+                                    color = NightLifeStyle.Cyan
                                 )
                             }
                         }
@@ -394,7 +395,7 @@ fun NightLifeStoreScreen(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        color = Color(0xFF334155)
+                        color = NightLifeStyle.TextPrimary
                     )
                     LazyColumn(
                         modifier = Modifier.heightIn(max = 220.dp),
@@ -402,13 +403,16 @@ fun NightLifeStoreScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(pending.distinctBy { it.id }) { listing ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
+                            ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(listing.eventName, fontWeight = FontWeight.SemiBold)
+                                    Text(listing.eventName, fontWeight = FontWeight.SemiBold, color = NightLifeStyle.TextPrimary)
                                     Text(
                                         listing.verificationProofUrl ?: stringResource(R.string.store_no_proof_url),
                                         fontSize = 12.sp,
-                                        color = Color(0xFF64748B)
+                                        color = NightLifeStyle.TextSecondary
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = {
@@ -444,7 +448,7 @@ fun NightLifeStoreScreen(
 
             if (activeListings.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.store_no_tickets), color = Color.Gray)
+                    Text(stringResource(R.string.store_no_tickets), color = NightLifeStyle.TextSecondary)
                 }
             } else {
                 LazyColumn(
@@ -503,7 +507,7 @@ fun TicketListingCard(listing: TicketListing, onBuyClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
@@ -518,19 +522,19 @@ fun TicketListingCard(listing: TicketListing, onBuyClick: () -> Unit) {
                     text = listing.eventName,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E293B)
+                    color = NightLifeStyle.TextPrimary
                 )
                 Text(
                     text = listing.venue ?: stringResource(R.string.store_unknown_venue),
                     fontSize = 14.sp,
-                    color = Color(0xFF64748B)
+                    color = NightLifeStyle.TextSecondary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.store_quantity_left_format, listing.qtyAvailable),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF7C3AED)
+                    color = NightLifeStyle.Cyan
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -538,12 +542,12 @@ fun TicketListingCard(listing: TicketListing, onBuyClick: () -> Unit) {
                     text = stringResource(R.string.store_price_amount_format, listing.price),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF0F172A)
+                    color = NightLifeStyle.TextPrimary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = onBuyClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C3AED)),
+                    colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                 ) {

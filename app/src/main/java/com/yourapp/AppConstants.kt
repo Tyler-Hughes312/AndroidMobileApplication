@@ -177,6 +177,7 @@ object ChatSearchStatusMessages {
 object AuthDefaults {
     const val FIREBASE_AUTH_PASSWORD_HASH = "firebase_auth"
     const val STANDARD_USER_TYPE = "standard"
+    const val MAX_BIO_CHARACTERS = 300
 }
 
 object AuthMessages {
