@@ -55,44 +55,52 @@ class TicketViewModel(
         venue: String,
         price: Double,
         qtyAvailable: Int,
-        proofUrl: String
+        proofUrl: String,
+        onResult: (Result<Unit>) -> Unit = {}
     ) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val existing = ticketListingRepository.getAll()
-                val sameMarket = existing.filter {
-                    it.verificationStatus == ACTIVE &&
-                        it.ticketType == TicketTypes.MOBILE_QR &&
-                        it.eventName.equals(eventName, ignoreCase = true)
-                }
-                val baselineAverage = if (sameMarket.isEmpty()) existing.filter { it.verificationStatus == ACTIVE }.map { it.price }.average() else sameMarket.map { it.price }.average()
-                val hasReasonablePrice = if (baselineAverage.isNaN() || baselineAverage <= 0.0) {
-                    price in MarketplaceReviewDefaults.MIN_AUTO_APPROVAL_PRICE..MarketplaceReviewDefaults.MAX_AUTO_APPROVAL_PRICE
-                } else {
-                    price in (baselineAverage * MarketplaceReviewDefaults.MIN_MARKET_PRICE_MULTIPLIER)..
-                        (baselineAverage * MarketplaceReviewDefaults.MAX_MARKET_PRICE_MULTIPLIER)
-                }
-                val autoApproved = proofUrl.isNotBlank() && qtyAvailable in 1..8 && hasReasonablePrice
-                ticketListingRepository.add(
-                    TicketListing(
-                        sellerId = sellerId,
-                        eventName = eventName,
-                        venue = venue,
-                        price = price,
-                        qtyAvailable = qtyAvailable,
-                        createdAt = System.currentTimeMillis(),
-                        ticketType = TicketTypes.MOBILE_QR,
-                        verificationStatus = if (autoApproved) ACTIVE else PENDING_REVIEW,
-                        verificationProofUrl = proofUrl,
-                        verificationNotes = if (autoApproved) {
-                            MarketplaceReviewDefaults.AUTO_VERIFIED_NOTE
-                        } else {
-                            MarketplaceReviewDefaults.MANUAL_REVIEW_NOTE
-                        }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val existing = ticketListingRepository.getAll()
+                    val sameMarket = existing.filter {
+                        it.verificationStatus == ACTIVE &&
+                            it.ticketType == TicketTypes.MOBILE_QR &&
+                            it.eventName.equals(eventName, ignoreCase = true)
+                    }
+                    val baselineAverage = if (sameMarket.isEmpty()) existing.filter { it.verificationStatus == ACTIVE }.map { it.price }.average() else sameMarket.map { it.price }.average()
+                    val hasReasonablePrice = if (baselineAverage.isNaN() || baselineAverage <= 0.0) {
+                        price in MarketplaceReviewDefaults.MIN_AUTO_APPROVAL_PRICE..MarketplaceReviewDefaults.MAX_AUTO_APPROVAL_PRICE
+                    } else {
+                        price in (baselineAverage * MarketplaceReviewDefaults.MIN_MARKET_PRICE_MULTIPLIER)..
+                            (baselineAverage * MarketplaceReviewDefaults.MAX_MARKET_PRICE_MULTIPLIER)
+                    }
+                    val autoApproved = proofUrl.isNotBlank() && qtyAvailable in 1..8 && hasReasonablePrice
+                    ticketListingRepository.add(
+                        TicketListing(
+                            sellerId = sellerId,
+                            eventName = eventName,
+                            venue = venue,
+                            price = price,
+                            qtyAvailable = qtyAvailable,
+                            createdAt = System.currentTimeMillis(),
+                            ticketType = TicketTypes.MOBILE_QR,
+                            verificationStatus = if (autoApproved) ACTIVE else PENDING_REVIEW,
+                            verificationProofUrl = proofUrl,
+                            verificationNotes = if (autoApproved) {
+                                MarketplaceReviewDefaults.AUTO_VERIFIED_NOTE
+                            } else {
+                                MarketplaceReviewDefaults.MANUAL_REVIEW_NOTE
+                            }
+                        )
                     )
-                )
+                }
+                Unit
+            }.onSuccess {
+                refreshAll(sellerId)
+                onResult(Result.success(Unit))
+            }.onFailure { throwable ->
+                onResult(Result.failure(throwable))
             }
-            refreshAll(sellerId)
         }
     }
 

@@ -152,6 +152,8 @@ fun NightLifeProfileScreen(
     val activeVenue by produceState<Venue?>(
         initialValue = null,
         profileUserId,
+        profileUser?.id,
+        currentUserId,
         appData.venues,
         appData.currentUserTonightVenueId,
         profileRefreshKey
@@ -159,10 +161,62 @@ fun NightLifeProfileScreen(
         value = withContext(Dispatchers.IO) {
             if (profileUserId.isNullOrBlank()) null
             else {
-                val ownTonightVenueId = if (profileUserId == currentUserId) appData.currentUserTonightVenueId else null
-                val targetVenueId = ownTonightVenueId ?: nightlifeApplication.goingRepository.getCurrentNightByUserId(profileUserId)?.venueId
+                val lookupUserIds = buildProfileVenueLookupUserIds(
+                    profileUserId = profileUserId,
+                    currentUserId = currentUserId,
+                    resolvedProfileLocalUserId = profileUser?.id
+                )
+                val ownTonightVenueId = if (lookupUserIds.firstOrNull() == currentUserId) {
+                    appData.currentUserTonightVenueId
+                } else {
+                    null
+                }
+                val activeGoing = if (ownTonightVenueId != null) {
+                    null
+                } else {
+                    var resolvedGoing: com.yourapp.model.Going? = null
+                    lookupUserIds.forEach { candidateUserId ->
+                        if (resolvedGoing == null) {
+                            resolvedGoing =
+                                nightlifeApplication.goingRepository.getCurrentNightByAnyUserId(candidateUserId)
+                        }
+                    }
+                    resolvedGoing
+                }
+                val targetVenueId = ownTonightVenueId ?: activeGoing?.venueId
                 appData.venues.firstOrNull { it.id == targetVenueId }
                     ?: targetVenueId?.let { venueId -> nightlifeApplication.venueRepository.getById(venueId) }
+                    ?: targetVenueId?.let { venueId -> nightlifeApplication.venueCacheRepository.getVenueById(venueId) }
+                    ?: targetVenueId?.let { venueId ->
+                        nightlifeApplication.activityRepository.getLatestVenueNameByVenueId(venueId)?.let { venueName ->
+                            com.yourapp.model.Venue(
+                                id = venueId,
+                                name = venueName,
+                                latitude = 0.0,
+                                longitude = 0.0,
+                                address = null,
+                                rating = null,
+                                userRatingCount = null,
+                                type = "Bar",
+                                types = null,
+                                lastUpdated = System.currentTimeMillis()
+                            )
+                        }
+                    }
+                    ?: activeGoing?.let { going ->
+                        com.yourapp.model.Venue(
+                            id = going.venueId,
+                            name = going.venueName?.takeIf { it.isNotBlank() } ?: "Unknown venue",
+                            latitude = 0.0,
+                            longitude = 0.0,
+                            address = null,
+                            rating = null,
+                            userRatingCount = null,
+                            type = "Bar",
+                            types = null,
+                            lastUpdated = going.createdAt
+                        )
+                    }
             }
         }
     }
@@ -1085,6 +1139,34 @@ private fun formatEpochMillis(epochMillis: Long): String {
 
 internal fun resolveProfileViewerId(currentUserId: String?): String? {
     return currentUserId?.takeIf { it.isNotBlank() }
+}
+
+internal fun buildProfileVenueLookupUserIds(
+    profileUserId: String?,
+    currentUserId: String?,
+    resolvedProfileLocalUserId: String?
+): List<String> {
+    val normalizedProfileUserId = profileUserId?.trim()
+    val normalizedCurrentUserId = currentUserId?.trim()
+    val normalizedResolvedLocalId = resolvedProfileLocalUserId?.trim()
+    val isOwnProfile = !normalizedProfileUserId.isNullOrBlank()
+        && normalizedProfileUserId == normalizedCurrentUserId
+
+    val candidates = mutableListOf<String>()
+    if (isOwnProfile && !normalizedCurrentUserId.isNullOrBlank()) {
+        candidates += normalizedCurrentUserId
+    }
+    if (!normalizedResolvedLocalId.isNullOrBlank()) {
+        candidates += normalizedResolvedLocalId
+    }
+    if (!normalizedProfileUserId.isNullOrBlank()) {
+        candidates += normalizedProfileUserId
+    }
+    if (!isOwnProfile && !normalizedCurrentUserId.isNullOrBlank()) {
+        // Keep own id as a final fallback for edge-case transitions.
+        candidates += normalizedCurrentUserId
+    }
+    return candidates.distinct()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

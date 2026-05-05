@@ -202,5 +202,6 @@
     <string name="store_sign_in_buy_tickets">Sign in to buy tickets.</string>
     <string name="store_square_payment_held_format">Square checkout %1$s. Complete payment in the browser.</string>
     <string name="store_payment_failed_format">Payment failed: %1$s</string>
+    <string name="store_submit_failed_format">Could not submit ticket: %1$s</string>
     <string name="store_unknown_error">unknown error</string>
 </resources>
