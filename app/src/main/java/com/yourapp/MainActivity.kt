@@ -66,7 +66,10 @@ import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
+import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
@@ -819,12 +822,13 @@ class MainActivity : ComponentActivity() {
         onSignedIn: (String) -> Unit
     ) {
         val context = LocalContext.current
+        val activity = context as ComponentActivity
         val firebaseAuth = FirebaseAuth.getInstance()
         val firestore = FirebaseFirestore.getInstance()
         val firebaseStorage = FirebaseStorage.getInstance()
         val scope = androidx.compose.runtime.rememberCoroutineScope()
-        val googleSignInClient = remember {
-            buildGoogleSignInClient(context)
+        val googleSignInClient = remember(activity) {
+            buildGoogleSignInClient(activity)
         }
         var isRegisterMode by remember { mutableStateOf(false) }
         var email by remember { mutableStateOf("") }
@@ -1304,18 +1308,31 @@ class MainActivity : ComponentActivity() {
         return GoogleSignIn.getClient(context, gso)
     }
 
+    private fun googleSignInApiExceptionMessage(statusCode: Int): String {
+        return when (statusCode) {
+            GoogleSignInStatusCodes.SIGN_IN_CANCELLED,
+            CommonStatusCodes.CANCELED -> AuthMessages.GOOGLE_SIGN_IN_CANCELLED
+            ConnectionResult.DEVELOPER_ERROR -> AuthMessages.GOOGLE_SIGN_IN_CONFIGURATION_ERROR
+            CommonStatusCodes.NETWORK_ERROR -> AuthMessages.NETWORK_ERROR
+            GoogleSignInStatusCodes.SIGN_IN_FAILED -> AuthMessages.GOOGLE_SIGN_IN_FAILED
+            else -> "${AuthMessages.GOOGLE_SIGN_IN_FAILED} (code $statusCode)."
+        }
+    }
+
     private suspend fun signInWithGoogleResult(
         result: ActivityResult,
         firebaseAuth: FirebaseAuth,
         firestore: FirebaseFirestore
     ): AuthResult {
+        val data = result.data
+            ?: return AuthResult.Error(AuthMessages.GOOGLE_SIGN_IN_CANCELLED)
+        val account = try {
+            GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+        } catch (apiException: ApiException) {
+            return AuthResult.Error(googleSignInApiExceptionMessage(apiException.statusCode))
+        } ?: return AuthResult.Error(AuthMessages.NO_GOOGLE_ACCOUNT_SELECTED)
+
         return try {
-            if (result.resultCode != RESULT_OK) {
-                return AuthResult.Error(AuthMessages.GOOGLE_SIGN_IN_CANCELLED)
-            }
-            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-            val account = task.getResult(ApiException::class.java)
-                ?: return AuthResult.Error(AuthMessages.NO_GOOGLE_ACCOUNT_SELECTED)
             val idToken = account.idToken
                 ?: return AuthResult.Error(AuthMessages.MISSING_GOOGLE_SIGN_IN_TOKEN)
             val credential = GoogleAuthProvider.getCredential(idToken, null)
@@ -1362,8 +1379,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
             AuthResult.Success(localUserId)
-        } catch (apiException: ApiException) {
-            AuthResult.Error("${AuthMessages.GOOGLE_SIGN_IN_FAILED} (${apiException.statusCode}).")
         } catch (googleSignInError: Exception) {
             AuthResult.Error(googleSignInError.message ?: AuthMessages.GOOGLE_SIGN_IN_FAILED)
         }

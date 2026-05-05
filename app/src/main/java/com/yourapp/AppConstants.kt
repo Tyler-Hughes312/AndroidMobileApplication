@@ -191,6 +191,8 @@ object AuthMessages {
     const val NO_FIREBASE_USER_FOUND = "No Firebase user found."
     const val GOOGLE_ACCOUNT_EMAIL_MISSING = "Google account did not provide an email."
     const val GOOGLE_SIGN_IN_FAILED = "Google sign-in failed."
+    const val GOOGLE_SIGN_IN_CONFIGURATION_ERROR =
+        "Google Sign-In is not set up for this build. In Firebase Console → Project settings → your Android app, add the SHA-1 from your signing key (run ./gradlew signingReport for debug), save, download google-services.json if needed, and rebuild."
     const val ACCOUNT_CREATED_NO_FIREBASE_USER = "Account created but no Firebase user found."
     const val INVALID_EMAIL_ADDRESS = "Enter a valid email address, like name@example.com."
     const val EMAIL_AND_PASSWORD_REQUIRED = "Email and password are required."
