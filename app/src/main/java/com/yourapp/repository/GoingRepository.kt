@@ -63,6 +63,13 @@ class GoingRepository(private val goingDao: GoingDao) {
             .maxByOrNull { it.createdAt }
     }
 
+    suspend fun getCurrentNightByAnyUserId(userId: String): Going? {
+        val candidateIds = resolveUserIdentityCandidates(userId)
+        return candidateIds
+            .mapNotNull { candidate -> getCurrentNightByUserId(candidate) }
+            .maxByOrNull { it.createdAt }
+    }
+
     suspend fun getCurrentNightByVenueId(venueId: String): List<Going> {
         return currentNightEntries(getByVenueId(venueId))
     }
@@ -81,6 +88,7 @@ class GoingRepository(private val goingDao: GoingDao) {
                         mapOf(
                             FirestoreFields.USER_ID to going.userId,
                             FirestoreFields.VENUE_ID to going.venueId,
+                            "venueName" to going.venueName,
                             FirestoreFields.CREATED_AT to going.createdAt
                         )
                     )
@@ -108,7 +116,12 @@ class GoingRepository(private val goingDao: GoingDao) {
         goingDao.delete(going)
     }
 
-    suspend fun checkIn(userId: String, venueId: String, createdAt: Long = System.currentTimeMillis()) {
+    suspend fun checkIn(
+        userId: String,
+        venueId: String,
+        venueName: String? = null,
+        createdAt: Long = System.currentTimeMillis()
+    ) {
         val activeTonight = currentNightEntries(getByUserId(userId))
         activeTonight.forEach { existing ->
             if (existing.venueId != venueId) {
@@ -119,6 +132,7 @@ class GoingRepository(private val goingDao: GoingDao) {
             Going(
                 userId = userId,
                 venueId = venueId,
+                venueName = venueName?.trim()?.takeIf { it.isNotEmpty() },
                 createdAt = createdAt
             )
         )
@@ -150,6 +164,7 @@ class GoingRepository(private val goingDao: GoingDao) {
             id = stableLongFromId(goingDocument.id),
             userId = userId,
             venueId = venueId,
+            venueName = goingDocument.getString("venueName"),
             createdAt = createdAt
         )
     }
@@ -200,5 +215,31 @@ class GoingRepository(private val goingDao: GoingDao) {
                 .firstOrNull { it.venueId == venueId }
                 ?.let { goingDao.delete(it) }
         }
+    }
+
+    private suspend fun resolveUserIdentityCandidates(userId: String): Set<String> {
+        val ids = linkedSetOf(userId)
+        val directDoc = runCatching {
+            Tasks.await(
+                firestore.collection(FirestoreCollections.USERS)
+                    .document(userId)
+                    .get(Source.SERVER)
+            )
+        }.getOrNull()
+        directDoc?.getString(FirestoreFields.LOCAL_USER_ID)?.let { ids += it }
+
+        val byLocal = runCatching {
+            Tasks.await(
+                firestore.collection(FirestoreCollections.USERS)
+                    .whereEqualTo(FirestoreFields.LOCAL_USER_ID, userId)
+                    .limit(1)
+                    .get(Source.SERVER)
+            ).documents.firstOrNull()
+        }.getOrNull()
+        if (byLocal != null) {
+            ids += byLocal.id
+            byLocal.getString(FirestoreFields.LOCAL_USER_ID)?.let { ids += it }
+        }
+        return ids
     }
 }

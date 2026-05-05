@@ -75,37 +75,35 @@ class TicketListingRepository(private val ticketListingDao: TicketListingDao) {
         }
         val resolvedId = ticketListing.id.takeIf { it > 0 } ?: stableLongFromId(listingDocumentReference.id)
         val resolvedListing = ticketListing.copy(id = resolvedId, updatedAt = now)
-        runCatching {
-            Tasks.await(
-                listingDocumentReference.set(
-                    mapOf(
-                        FirestoreFields.LOCAL_ID to resolvedListing.id,
-                        FirestoreFields.SELLER_ID to resolvedListing.sellerId,
-                        FirestoreFields.EVENT_ID to resolvedListing.eventId,
-                        FirestoreFields.EVENT_NAME to resolvedListing.eventName,
-                        FirestoreFields.VENUE to resolvedListing.venue,
-                        FirestoreFields.EVENT_DATE to resolvedListing.eventDate,
-                        FirestoreFields.PRICE to resolvedListing.price,
-                        FirestoreFields.QUANTITY_AVAILABLE to resolvedListing.qtyAvailable,
-                        FirestoreFields.CREATED_AT to resolvedListing.createdAt,
-                        FirestoreFields.UPDATED_AT to resolvedListing.updatedAt,
-                        FirestoreFields.TICKET_TYPE to resolvedListing.ticketType,
-                        FirestoreFields.VERIFICATION_STATUS to resolvedListing.verificationStatus,
-                        FirestoreFields.VERIFICATION_PROOF_URL to resolvedListing.verificationProofUrl,
-                        FirestoreFields.VERIFICATION_NOTES to resolvedListing.verificationNotes,
-                        FirestoreFields.PAYMENT_STATUS to resolvedListing.paymentStatus,
-                        FirestoreFields.PAYOUT_STATUS to resolvedListing.payoutStatus,
-                        FirestoreFields.BUYER_USER_ID to resolvedListing.buyerUserId,
-                        FirestoreFields.BUYER_CONFIRMED_AT to resolvedListing.buyerConfirmedAt,
-                        FirestoreFields.PAYMENT_INTENT_ID to resolvedListing.paymentIntentId,
-                        FirestoreFields.CHARGE_ID to resolvedListing.chargeId,
-                        FirestoreFields.PAYOUT_REFERENCE to resolvedListing.payoutReference,
-                        FirestoreFields.REVIEWED_BY to resolvedListing.reviewedBy,
-                        FirestoreFields.REVIEWED_AT to resolvedListing.reviewedAt
-                    )
+        Tasks.await(
+            listingDocumentReference.set(
+                mapOf(
+                    FirestoreFields.LOCAL_ID to resolvedListing.id,
+                    FirestoreFields.SELLER_ID to resolvedListing.sellerId,
+                    FirestoreFields.EVENT_ID to resolvedListing.eventId,
+                    FirestoreFields.EVENT_NAME to resolvedListing.eventName,
+                    FirestoreFields.VENUE to resolvedListing.venue,
+                    FirestoreFields.EVENT_DATE to resolvedListing.eventDate,
+                    FirestoreFields.PRICE to resolvedListing.price,
+                    FirestoreFields.QUANTITY_AVAILABLE to resolvedListing.qtyAvailable,
+                    FirestoreFields.CREATED_AT to resolvedListing.createdAt,
+                    FirestoreFields.UPDATED_AT to resolvedListing.updatedAt,
+                    FirestoreFields.TICKET_TYPE to resolvedListing.ticketType,
+                    FirestoreFields.VERIFICATION_STATUS to resolvedListing.verificationStatus,
+                    FirestoreFields.VERIFICATION_PROOF_URL to resolvedListing.verificationProofUrl,
+                    FirestoreFields.VERIFICATION_NOTES to resolvedListing.verificationNotes,
+                    FirestoreFields.PAYMENT_STATUS to resolvedListing.paymentStatus,
+                    FirestoreFields.PAYOUT_STATUS to resolvedListing.payoutStatus,
+                    FirestoreFields.BUYER_USER_ID to resolvedListing.buyerUserId,
+                    FirestoreFields.BUYER_CONFIRMED_AT to resolvedListing.buyerConfirmedAt,
+                    FirestoreFields.PAYMENT_INTENT_ID to resolvedListing.paymentIntentId,
+                    FirestoreFields.CHARGE_ID to resolvedListing.chargeId,
+                    FirestoreFields.PAYOUT_REFERENCE to resolvedListing.payoutReference,
+                    FirestoreFields.REVIEWED_BY to resolvedListing.reviewedBy,
+                    FirestoreFields.REVIEWED_AT to resolvedListing.reviewedAt
                 )
             )
-        }
+        )
         ticketListingDao.insert(resolvedListing)
     }
 

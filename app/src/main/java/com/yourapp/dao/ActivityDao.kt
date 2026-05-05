@@ -14,6 +14,13 @@ interface ActivityDao {
     @Query("SELECT * FROM activity WHERE authorId = :authorId ORDER BY createdAt DESC")
     suspend fun getByAuthorId(authorId: String): List<Activity>
 
+    @Query(
+        "SELECT venueName FROM activity " +
+            "WHERE venueId = :venueId AND venueName IS NOT NULL AND venueName != '' " +
+            "ORDER BY createdAt DESC LIMIT 1"
+    )
+    suspend fun getLatestVenueNameByVenueId(venueId: String): String?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(activity: Activity)
 
