@@ -348,7 +348,7 @@ private fun NewChatSheet(
                         if (!isFriend) {
                             currentUserId?.let { signedInUserId ->
                                 Text(
-                                    text = "Add",
+                                    text = stringResource(R.string.action_add),
                                     modifier = Modifier
                                         .padding(end = 8.dp)
                                         .clickable { viewModel.addFriend(signedInUserId, user.id) },

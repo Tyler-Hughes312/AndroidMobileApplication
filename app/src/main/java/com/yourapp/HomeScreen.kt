@@ -381,7 +381,10 @@ fun NightLifeHomeScreen(
                                     if (!bar.taggedPostImageUrl.isNullOrBlank()) {
                                         AsyncImage(
                                             model = bar.taggedPostImageUrl,
-                                            contentDescription = "${bar.name} tagged post",
+                                            contentDescription = stringResource(
+                                                R.string.home_tagged_post_content_description_format,
+                                                bar.name
+                                            ),
                                             modifier = Modifier.fillMaxSize(),
                                             contentScale = ContentScale.Crop
                                         )

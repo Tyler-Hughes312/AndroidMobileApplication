@@ -157,6 +157,13 @@ object FirebaseFunctionPayloadFields {
 
 object VenueDefaults {
     const val UNKNOWN_NAME = "Unknown"
+    const val UNKNOWN_BAR_NAME = "Unknown bar"
+    const val UNKNOWN_VENUE_NAME = "Unknown venue"
+}
+
+object ActivityDefaults {
+    const val CHECK_IN_TIME_NOW = "now"
+    const val CHECK_IN_TEXT_PREFIX = "is going to"
 }
 
 object ProfilePostDefaults {
@@ -177,9 +184,28 @@ object ChatMediaPreviewLabels {
 }
 
 object ChatSearchStatusMessages {
+    const val UNKNOWN_USER = "Unknown"
+    const val UNKNOWN_ERROR = "unknown error"
     const val FIREBASE_LOAD_FAILED = "Could not load users from Firebase server."
     const val NO_FIREBASE_USERS = "No users exist in Firebase yet."
     const val NO_OTHER_USERS = "No other users yet. Create another account to test adding friends."
+    const val MESSAGE_APPROVED_FRIENDS_OR_PUBLIC_ONLY = "You can only message approved friends or public accounts."
+    const val FOLLOW_REQUEST_MISSING = "That follow request no longer exists."
+    const val APPROVE_OWN_REQUESTS_ONLY = "You can only approve requests sent to your account."
+    const val DENY_OWN_REQUESTS_ONLY = "You can only deny requests sent to your account."
+    const val REQUEST_ALREADY_APPROVED = "Request already approved."
+    const val REQUEST_MISSING_SENDER = "Request is missing sender identity."
+    const val REQUEST_MISSING_RECEIVER = "Request is missing receiver identity."
+    const val FRIEND_REQUEST_APPROVED = "Friend request approved."
+    const val FRIEND_REQUEST_DENIED = "Friend request denied."
+    const val VERIFY_ACCOUNT_FAILED = "Could not verify your account identity."
+    const val FIND_ACCOUNT_FAILED = "Could not find that account."
+    const val VERIFY_TARGET_ACCOUNT_FAILED = "Could not verify target account identity."
+    const val ALREADY_FOLLOWING = "Already following this account."
+    const val FOLLOW_REQUEST_ALREADY_SENT = "Follow request already sent."
+    const val INCOMING_REQUEST_ALREADY_EXISTS = "This account already requested you. Approve it in requests."
+    const val FOLLOW_REQUEST_SENT = "Follow request sent. Waiting for approval."
+    const val FOLLOWING_ADDED = "Following added."
 }
 
 object AuthDefaults {

@@ -1,8 +1,8 @@
-package com.yourapp
+﻿package com.yourapp
 
 // -------- AI usage (prompts) --------
 // Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
-//         → Moved map labels/actions into string resources and reused shared map/location constants instead of inline fallback values.
+//         â†’ Moved map labels/actions into string resources and reused shared map/location constants instead of inline fallback values.
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -683,11 +683,11 @@ private fun VenueMapMarker(
     } else {
         BitmapDescriptorFactory.HUE_VIOLET
     }
-    val ratingLabel = venue.rating?.toString() ?: "N/A"
+    val ratingLabel = venue.rating?.toString() ?: stringResource(R.string.map_rating_not_available)
     Marker(
         state = state,
         title = venue.name,
-        snippet = "${venue.type} • Rating: $ratingLabel • Ratings: ${venue.userRatingCount ?: 0}",
+        snippet = stringResource(R.string.map_marker_snippet_format, venue.type, ratingLabel, venue.userRatingCount ?: 0),
         onClick = {
             onOpenBarDetails(venue.id)
             false

@@ -57,6 +57,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -225,7 +226,7 @@ class MainActivity : ComponentActivity() {
                                     ?.let { going ->
                                         com.yourapp.model.Venue(
                                             id = going.venueId,
-                                            name = going.venueName?.takeIf { it.isNotBlank() } ?: "Unknown bar",
+                                            name = going.venueName?.takeIf { it.isNotBlank() } ?: VenueDefaults.UNKNOWN_BAR_NAME,
                                             latitude = 0.0,
                                             longitude = 0.0,
                                             address = null,
@@ -591,10 +592,10 @@ class MainActivity : ComponentActivity() {
                                             nightlifeApplication.activityRepository.add(
                                                 Activity(
                                                     authorId = userId,
-                                                    text = "is going to ${venue.name}",
+                                                    text = "${ActivityDefaults.CHECK_IN_TEXT_PREFIX} ${venue.name}",
                                                     venueName = venue.name,
                                                     venueId = venue.id,
-                                                    timeAgo = "now",
+                                                    timeAgo = ActivityDefaults.CHECK_IN_TIME_NOW,
                                                     createdAt = now
                                                 )
                                             )
@@ -881,7 +882,11 @@ class MainActivity : ComponentActivity() {
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = if (isRegisterMode) "Create account" else "Sign in",
+                text = if (isRegisterMode) {
+                    stringResource(R.string.auth_create_account_title)
+                } else {
+                    stringResource(R.string.auth_sign_in_title)
+                },
                 fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
                 color = NightLifeStyle.TextPrimary
@@ -890,7 +895,7 @@ class MainActivity : ComponentActivity() {
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Email") },
+                label = { Text(stringResource(R.string.auth_email_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = nightlifeAuthTextFieldColors()
             )
@@ -898,7 +903,7 @@ class MainActivity : ComponentActivity() {
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
-                label = { Text("Password") },
+                label = { Text(stringResource(R.string.auth_password_label)) },
                 visualTransformation = if (isPasswordVisible) {
                     VisualTransformation.None
                 } else {
@@ -908,7 +913,11 @@ class MainActivity : ComponentActivity() {
                     IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
                         Icon(
                             imageVector = if (isPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (isPasswordVisible) "Hide password" else "Show password",
+                            contentDescription = if (isPasswordVisible) {
+                                stringResource(R.string.auth_hide_password_content_description)
+                            } else {
+                                stringResource(R.string.auth_show_password_content_description)
+                            },
                             tint = NightLifeStyle.TextSecondary
                         )
                     }
@@ -933,7 +942,7 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(
                     value = confirmPassword,
                     onValueChange = { confirmPassword = it },
-                    label = { Text("Confirm password") },
+                    label = { Text(stringResource(R.string.auth_confirm_password_label)) },
                     visualTransformation = if (isConfirmPasswordVisible) {
                         VisualTransformation.None
                     } else {
@@ -943,7 +952,11 @@ class MainActivity : ComponentActivity() {
                         IconButton(onClick = { isConfirmPasswordVisible = !isConfirmPasswordVisible }) {
                             Icon(
                                 imageVector = if (isConfirmPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = if (isConfirmPasswordVisible) "Hide password" else "Show password",
+                                contentDescription = if (isConfirmPasswordVisible) {
+                                    stringResource(R.string.auth_hide_password_content_description)
+                                } else {
+                                    stringResource(R.string.auth_show_password_content_description)
+                                },
                                 tint = NightLifeStyle.TextSecondary
                             )
                         }
@@ -954,7 +967,11 @@ class MainActivity : ComponentActivity() {
                 if (confirmPassword.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (confirmPassword == password) "Passwords match." else AuthMessages.PASSWORDS_DO_NOT_MATCH,
+                        text = if (confirmPassword == password) {
+                            stringResource(R.string.auth_passwords_match)
+                        } else {
+                            AuthMessages.PASSWORDS_DO_NOT_MATCH
+                        },
                         color = if (confirmPassword == password) NightLifeStyle.Success else NightLifeStyle.Warning,
                         fontSize = 12.sp
                     )
@@ -963,7 +980,7 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it },
-                    label = { Text("Display name (optional)") },
+                    label = { Text(stringResource(R.string.auth_display_name_optional_label)) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = nightlifeAuthTextFieldColors()
                 )
@@ -971,7 +988,7 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { bio = it.take(AuthDefaults.MAX_BIO_CHARACTERS) },
-                    label = { Text("Bio (optional)") },
+                    label = { Text(stringResource(R.string.auth_bio_optional_label)) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = nightlifeAuthTextFieldColors(),
                     supportingText = {
@@ -983,7 +1000,11 @@ class MainActivity : ComponentActivity() {
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = if (isPrivateAccount) "Private account (followers only)" else "Public account",
+                    text = if (isPrivateAccount) {
+                        stringResource(R.string.auth_private_account_label)
+                    } else {
+                        stringResource(R.string.auth_public_account_label)
+                    },
                     color = NightLifeStyle.TextSecondary,
                     fontSize = 13.sp
                 )
@@ -1004,11 +1025,17 @@ class MainActivity : ComponentActivity() {
                     colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (selectedPhotoUri == null) "Add profile photo" else "Change profile photo")
+                    Text(
+                        if (selectedPhotoUri == null) {
+                            stringResource(R.string.auth_add_profile_photo)
+                        } else {
+                            stringResource(R.string.auth_change_profile_photo)
+                        }
+                    )
                 }
                 if (selectedPhotoUri != null) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Profile photo selected", color = NightLifeStyle.TextSecondary)
+                    Text(stringResource(R.string.auth_profile_photo_selected), color = NightLifeStyle.TextSecondary)
                 }
             }
             error?.let {
@@ -1187,7 +1214,13 @@ class MainActivity : ComponentActivity() {
                 colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (isRegisterMode) "Create account" else "Sign in")
+                Text(
+                    if (isRegisterMode) {
+                        stringResource(R.string.auth_create_account_title)
+                    } else {
+                        stringResource(R.string.auth_sign_in_title)
+                    }
+                )
             }
             TextButton(
                 onClick = {
@@ -1205,8 +1238,11 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    if (isRegisterMode) "Already have an account? Sign in"
-                    else "No account? Create one",
+                    if (isRegisterMode) {
+                        stringResource(R.string.auth_already_have_account)
+                    } else {
+                        stringResource(R.string.auth_no_account_create_one)
+                    },
                     color = NightLifeStyle.Cyan
                 )
             }
@@ -1223,7 +1259,7 @@ class MainActivity : ComponentActivity() {
                     colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.AccentDeep),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Continue with Google")
+                    Text(stringResource(R.string.auth_continue_google))
                 }
             }
         }

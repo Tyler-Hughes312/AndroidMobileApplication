@@ -10,12 +10,15 @@
     <string name="home_current_location_label">Near you</string>
     <string name="home_location_unavailable_label">Location unavailable</string>
     <string name="home_top_spots_title">Top Spots Near You</string>
+    <string name="home_tagged_post_content_description_format">%1$s tagged post</string>
 
     <string name="nav_home">Home</string>
     <string name="nav_chats">Chats</string>
     <string name="nav_map">Map</string>
     <string name="nav_store">Store</string>
     <string name="nav_profile">Profile</string>
+    <string name="nav_profile_followers">Followers</string>
+    <string name="nav_profile_following">Following</string>
     <string name="action_settings">Settings</string>
     <string name="action_notifications">Notifications</string>
 
@@ -28,6 +31,8 @@
     <string name="map_open_search_content_description">Open search</string>
     <string name="map_collapsed_search_label">Search places</string>
     <string name="map_location_unavailable_label">Location not found</string>
+    <string name="map_rating_not_available">N/A</string>
+    <string name="map_marker_snippet_format">%1$s - Rating: %2$s - Ratings: %3$d</string>
 
     <string name="action_close">Close</string>
     <string name="action_back">Back</string>
@@ -43,7 +48,22 @@
     <string name="action_next">Next</string>
     <string name="action_logout">Logout</string>
     <string name="action_use_photo">Use photo</string>
+    <string name="action_save_settings">Save settings</string>
+    <string name="action_saving">Saving...</string>
+    <string name="action_delete_post">Delete post</string>
+    <string name="action_deleting">Deleting...</string>
 
+    <string name="bar_details_address_unavailable">Address unavailable</string>
+    <string name="bar_details_google_rating">Google rating</string>
+    <string name="bar_details_rating_not_available">N/A</string>
+    <string name="bar_details_photos_title">Photos</string>
+    <string name="bar_details_tagged_posts_title">Tagged posts</string>
+    <string name="bar_details_rating_title">Rating</string>
+    <string name="bar_details_tagged_at_format">Tagged at %1$s</string>
+    <string name="bar_details_google_places">Google Places</string>
+    <string name="bar_details_google_rating_value_format">%1$.1f / 5.0</string>
+    <string name="bar_details_no_google_rating">No Google rating available</string>
+    <string name="bar_details_ratings_count_format">Ratings count: %1$d</string>
     <string name="bar_details_no_friends_going">No friends from your network are marked going yet.</string>
     <string name="bar_details_no_photos">No photos yet.</string>
     <string name="bar_details_no_tagged_posts">No posts tagged at this venue yet.</string>
@@ -99,6 +119,18 @@
     <string name="auth_bio_optional_label">Bio (optional)</string>
     <string name="auth_profile_photo_selected">Profile photo selected</string>
     <string name="auth_continue_google">Continue with Google</string>
+    <string name="auth_create_account_title">Create account</string>
+    <string name="auth_sign_in_title">Sign in</string>
+    <string name="auth_confirm_password_label">Confirm password</string>
+    <string name="auth_show_password_content_description">Show password</string>
+    <string name="auth_hide_password_content_description">Hide password</string>
+    <string name="auth_passwords_match">Passwords match.</string>
+    <string name="auth_private_account_label">Private account (followers only)</string>
+    <string name="auth_public_account_label">Public account</string>
+    <string name="auth_add_profile_photo">Add profile photo</string>
+    <string name="auth_change_profile_photo">Change profile photo</string>
+    <string name="auth_already_have_account">Already have an account? Sign in</string>
+    <string name="auth_no_account_create_one">No account? Create one</string>
     <string name="auth_no_account_found">No account found for that email.</string>
     <string name="auth_incorrect_email_or_password">Incorrect email or password.</string>
 
@@ -106,6 +138,34 @@
     <string name="profile_photo_content_description">Profile photo</string>
     <string name="profile_post_cover_content_description">Post cover photo</string>
     <string name="profile_posts_title">Posts</string>
+    <string name="profile_default_title">Profile</string>
+    <string name="profile_own_subtitle">This is your profile</string>
+    <string name="profile_other_subtitle">User profile</string>
+    <string name="profile_default_initial">P</string>
+    <string name="profile_nightlife_user">NightLife User</string>
+    <string name="profile_user_fallback">user</string>
+    <string name="profile_please_wait">Please wait...</string>
+    <string name="profile_unfollow">Unfollow</string>
+    <string name="profile_cancel_request">Cancel Request</string>
+    <string name="profile_follow">Follow</string>
+    <string name="profile_followers_count_format">%1$d followers</string>
+    <string name="profile_following_count_format">%1$d following</string>
+    <string name="profile_follow_requests_title">Follow Requests</string>
+    <string name="profile_no_pending_follow_requests">No pending follow requests.</string>
+    <string name="profile_no_spots_selected">No spots selected for tonight yet.</string>
+    <string name="profile_private_requires_follow">This private profile requires approved follow to view location and posts.</string>
+    <string name="profile_create_post_title">Create post</string>
+    <string name="profile_search_venue_placeholder">Search bar/club (optional)</string>
+    <string name="profile_selected_photos_count_format">%1$d photo(s) selected</string>
+    <string name="profile_no_posts">No posts yet.</string>
+    <string name="profile_be_first_like">Be the first to like this</string>
+    <string name="profile_liked_by_you">Liked by you</string>
+    <string name="profile_one_like">1 like</string>
+    <string name="profile_liked_by_you_and_others_format">Liked by you and %1$d others</string>
+    <string name="profile_likes_count_format">%1$d likes</string>
+    <string name="profile_no_comments">No comments yet</string>
+    <string name="profile_comments_title">Comments</string>
+    <string name="profile_posting">Posting...</string>
     <string name="profile_add_comment_placeholder">Add a comment...</string>
     <string name="profile_caption_label">Caption</string>
     <string name="profile_caption_placeholder">Write a caption...</string>
@@ -124,9 +184,13 @@
     <string name="settings_account_section">Account</string>
     <string name="settings_email_format">Email: %1$s</string>
     <string name="settings_unknown_email">Unknown</string>
+    <string name="settings_member_since_format">Member since: %1$s</string>
+    <string name="settings_change_profile_photo">Change profile photo</string>
     <string name="settings_display_name_label">Display name</string>
     <string name="settings_bio_label">Bio</string>
     <string name="settings_privacy_section">Privacy</string>
+    <string name="settings_private_account_label">Private account (followers only)</string>
+    <string name="settings_public_account_label">Public account</string>
     <string name="settings_app_section">App</string>
     <string name="settings_coming_soon">Night mode and notification preferences are coming soon.</string>
     <string name="settings_position_thumbnail_title">Position profile thumbnail</string>

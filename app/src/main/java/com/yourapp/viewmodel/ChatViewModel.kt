@@ -226,7 +226,7 @@ class ChatViewModel(
             }
             when (result) {
                 CreateThreadResult.NotAllowed -> {
-                    _userSearchStatus.value = "You can only message approved friends or public accounts."
+                    _userSearchStatus.value = ChatSearchStatusMessages.MESSAGE_APPROVED_FRIENDS_OR_PUBLIC_ONLY
                 }
                 is CreateThreadResult.Error -> {
                     _userSearchStatus.value = result.message
@@ -393,7 +393,9 @@ class ChatViewModel(
                     PendingFriendRequestUi(
                         requestDocId = pendingRequestDocument.id,
                         fromUserId = fromUserId,
-                        fromUserDisplayName = fromUser?.displayName ?: fromUser?.email?.substringBefore("@") ?: "Unknown",
+                        fromUserDisplayName = fromUser?.displayName
+                            ?: fromUser?.email?.substringBefore("@")
+                            ?: ChatSearchStatusMessages.UNKNOWN_USER,
                         fromUserEmail = fromUser?.email ?: ""
                     )
                 }
@@ -410,23 +412,23 @@ class ChatViewModel(
                     val requestRef = firestore.collection(FirestoreCollections.FRIEND_REQUESTS).document(request.requestDocId)
                     val requestSnapshot = Tasks.await(requestRef.get(Source.SERVER))
                     if (!requestSnapshot.exists()) {
-                        return@runCatching "That follow request no longer exists."
+                        return@runCatching ChatSearchStatusMessages.FOLLOW_REQUEST_MISSING
                     }
 
                     val toUserId = requestSnapshot.getString(FirestoreFields.TO_USER_ID)
                     val currentUserIds = resolveUserIdentityCandidates(currentUserId)
                     if (toUserId.isNullOrBlank() || !currentUserIds.contains(toUserId)) {
-                        return@runCatching "You can only approve requests sent to your account."
+                        return@runCatching ChatSearchStatusMessages.APPROVE_OWN_REQUESTS_ONLY
                     }
 
                     if (requestSnapshot.getBoolean(FirestoreFields.ACCEPTED) == true) {
-                        return@runCatching "Request already approved."
+                        return@runCatching ChatSearchStatusMessages.REQUEST_ALREADY_APPROVED
                     }
 
                     val fromUserRuleId = requestSnapshot.getString(FirestoreFields.FROM_USER_ID)
-                        ?: return@runCatching "Request is missing sender identity."
+                        ?: return@runCatching ChatSearchStatusMessages.REQUEST_MISSING_SENDER
                     val toUserRuleId = requestSnapshot.getString(FirestoreFields.TO_USER_ID)
-                        ?: return@runCatching "Request is missing receiver identity."
+                        ?: return@runCatching ChatSearchStatusMessages.REQUEST_MISSING_RECEIVER
 
                     Tasks.await(
                         requestRef.set(
@@ -453,7 +455,7 @@ class ChatViewModel(
                                 SetOptions.merge()
                             )
                     )
-                    "Friend request approved."
+                    ChatSearchStatusMessages.FRIEND_REQUEST_APPROVED
                 }.getOrElse { error ->
                     toFriendlyFirestoreError(error)
                 }
@@ -472,15 +474,15 @@ class ChatViewModel(
                     val requestRef = firestore.collection(FirestoreCollections.FRIEND_REQUESTS).document(request.requestDocId)
                     val requestSnapshot = Tasks.await(requestRef.get(Source.SERVER))
                     if (!requestSnapshot.exists()) {
-                        return@runCatching "That follow request no longer exists."
+                        return@runCatching ChatSearchStatusMessages.FOLLOW_REQUEST_MISSING
                     }
                     val toUserId = requestSnapshot.getString(FirestoreFields.TO_USER_ID)
                     val currentUserIds = resolveUserIdentityCandidates(currentUserId)
                     if (toUserId.isNullOrBlank() || !currentUserIds.contains(toUserId)) {
-                        return@runCatching "You can only deny requests sent to your account."
+                        return@runCatching ChatSearchStatusMessages.DENY_OWN_REQUESTS_ONLY
                     }
                     Tasks.await(requestRef.delete())
-                    "Friend request denied."
+                    ChatSearchStatusMessages.FRIEND_REQUEST_DENIED
                 }.getOrElse { error ->
                     toFriendlyFirestoreError(error)
                 }
@@ -498,17 +500,17 @@ class ChatViewModel(
                 runCatching {
                     val now = System.currentTimeMillis()
                     val currentUserRuleId = resolveRuleIdentityUserId(currentUserId)
-                        ?: return@runCatching "Could not verify your account identity."
+                        ?: return@runCatching ChatSearchStatusMessages.VERIFY_ACCOUNT_FAILED
                     val targetUser = fetchAndCacheUserById(friendUserId)
                     if (targetUser == null) {
-                        return@runCatching "Could not find that account."
+                        return@runCatching ChatSearchStatusMessages.FIND_ACCOUNT_FAILED
                     }
                     val targetUserRuleId = resolveRuleIdentityUserId(targetUser.id)
-                        ?: return@runCatching "Could not verify target account identity."
+                        ?: return@runCatching ChatSearchStatusMessages.VERIFY_TARGET_ACCOUNT_FAILED
 
                     val alreadyFriend = loadApprovedFriendIds(currentUserId).contains(targetUser.id)
                     if (alreadyFriend) {
-                        return@runCatching "Already following this account."
+                        return@runCatching ChatSearchStatusMessages.ALREADY_FOLLOWING
                     }
 
                     val outgoingRequestId = "${currentUserRuleId}_${targetUserRuleId}"
@@ -520,7 +522,7 @@ class ChatViewModel(
                         )
                     }.getOrNull()
                     if (outgoingRequest?.exists() == true && outgoingRequest.getBoolean(FirestoreFields.ACCEPTED) != true) {
-                        return@runCatching "Follow request already sent."
+                        return@runCatching ChatSearchStatusMessages.FOLLOW_REQUEST_ALREADY_SENT
                     }
 
                     val incomingRequest = runCatching {
@@ -534,7 +536,7 @@ class ChatViewModel(
                         ).documents.firstOrNull()
                     }.getOrNull()
                     if (incomingRequest != null) {
-                        return@runCatching "This account already requested you. Approve it in requests."
+                        return@runCatching ChatSearchStatusMessages.INCOMING_REQUEST_ALREADY_EXISTS
                     }
 
                     if (targetUser.isPrivate) {
@@ -552,7 +554,7 @@ class ChatViewModel(
                                     SetOptions.merge()
                                 )
                         )
-                        "Follow request sent. Waiting for approval."
+                        ChatSearchStatusMessages.FOLLOW_REQUEST_SENT
                     } else {
                         val forwardId = "${currentUserRuleId}_${targetUserRuleId}"
                         Tasks.await(
@@ -566,7 +568,7 @@ class ChatViewModel(
                                     )
                                 )
                         )
-                        "Following added."
+                        ChatSearchStatusMessages.FOLLOWING_ADDED
                     }
                 }.getOrElse { error ->
                     toFriendlyFirestoreError(error)
@@ -1255,7 +1257,8 @@ class ChatViewModel(
             FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
                 "Request timed out. Please try again."
             else -> {
-                val details = error.message?.takeIf { it.isNotBlank() } ?: "unknown error"
+                val details = error.message?.takeIf { it.isNotBlank() }
+                    ?: ChatSearchStatusMessages.UNKNOWN_ERROR
                 "Action failed: $details"
             }
         }

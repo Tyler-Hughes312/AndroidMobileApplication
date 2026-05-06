@@ -8,6 +8,7 @@ import com.google.android.libraries.places.api.net.PlacesClient
 import com.google.android.libraries.places.api.net.SearchByTextRequest
 import com.yourapp.dao.VenueDao
 import com.yourapp.model.Venue
+import com.yourapp.VenueDefaults
 import kotlinx.coroutines.tasks.await
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -39,7 +40,7 @@ class VenueRepository(
             val latLng: LatLng = place.location ?: return@runCatching null
             Venue(
                 id = placeId,
-                name = place.displayName ?: "Unknown",
+                name = place.displayName ?: VenueDefaults.UNKNOWN_NAME,
                 latitude = latLng.latitude,
                 longitude = latLng.longitude,
                 address = place.formattedAddress,
@@ -143,7 +144,7 @@ class VenueRepository(
                     val id = place.id ?: return@forEach
                     apiVenueMap[id] = Venue(
                         id = id,
-                        name = place.displayName ?: "Unknown",
+                        name = place.displayName ?: VenueDefaults.UNKNOWN_NAME,
                         latitude = place.location?.latitude ?: 0.0,
                         longitude = place.location?.longitude ?: 0.0,
                         address = place.formattedAddress,

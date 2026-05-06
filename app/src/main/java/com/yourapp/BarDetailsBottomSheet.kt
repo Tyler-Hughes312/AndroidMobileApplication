@@ -1,4 +1,4 @@
-package com.yourapp
+﻿package com.yourapp
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -114,7 +114,7 @@ fun BarDetailsBottomSheet(
                 Column {
                     Text(text = venue.name, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = NightLifeStyle.TextPrimary)
                     Text(
-                        text = "${venue.type} • ${venue.address ?: "Address unavailable"}",
+                        text = "${venue.type} - ${venue.address ?: stringResource(R.string.bar_details_address_unavailable)}",
                         color = NightLifeStyle.TextSecondary,
                         fontSize = 13.sp
                     )
@@ -129,8 +129,9 @@ fun BarDetailsBottomSheet(
                 StatChip(label = stringResource(R.string.bar_details_total_going), value = goingUserIds.distinct().size.toString())
                 StatChip(label = stringResource(R.string.bar_details_friends_going), value = friendsGoing.size.toString())
                 StatChip(
-                    label = "Google rating",
-                    value = venue.rating?.let { String.format("%.1f", it) } ?: "N/A"
+                    label = stringResource(R.string.bar_details_google_rating),
+                    value = venue.rating?.let { String.format("%.1f", it) }
+                        ?: stringResource(R.string.bar_details_rating_not_available)
                 )
             }
 
@@ -154,7 +155,7 @@ fun BarDetailsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Photos", style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
+            Text(text = stringResource(R.string.bar_details_photos_title), style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
             if (venuePhotos.isEmpty()) {
                 Text(stringResource(R.string.bar_details_no_photos), color = NightLifeStyle.TextSecondary, fontSize = 13.sp)
@@ -172,7 +173,7 @@ fun BarDetailsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Tagged posts", style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
+            Text(text = stringResource(R.string.bar_details_tagged_posts_title), style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
             if (venueTaggedPosts.isEmpty()) {
                 Text(stringResource(R.string.bar_details_no_tagged_posts), color = NightLifeStyle.TextSecondary, fontSize = 13.sp)
@@ -189,7 +190,8 @@ fun BarDetailsBottomSheet(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = taggedPost.post.caption?.takeIf { it.isNotBlank() } ?: "Tagged at ${venue.name}",
+                                text = taggedPost.post.caption?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(R.string.bar_details_tagged_at_format, venue.name),
                                 fontSize = 12.sp,
                                 color = NightLifeStyle.TextSecondary,
                                 maxLines = 2
@@ -200,7 +202,7 @@ fun BarDetailsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Rating", style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
+            Text(text = stringResource(R.string.bar_details_rating_title), style = MaterialTheme.typography.titleMedium, color = NightLifeStyle.TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -208,18 +210,20 @@ fun BarDetailsBottomSheet(
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
-                        text = "Google Places",
+                        text = stringResource(R.string.bar_details_google_places),
                         fontWeight = FontWeight.SemiBold,
                         color = NightLifeStyle.TextPrimary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = venue.rating?.let { String.format("%.1f / 5.0", it) } ?: "No Google rating available",
+                        text = venue.rating?.let {
+                            stringResource(R.string.bar_details_google_rating_value_format, it)
+                        } ?: stringResource(R.string.bar_details_no_google_rating),
                         color = NightLifeStyle.TextSecondary,
                         fontSize = 13.sp
                     )
                     Text(
-                        text = "Ratings count: ${venue.userRatingCount ?: 0}",
+                        text = stringResource(R.string.bar_details_ratings_count_format, venue.userRatingCount ?: 0),
                         color = NightLifeStyle.TextSecondary,
                         fontSize = 12.sp
                     )

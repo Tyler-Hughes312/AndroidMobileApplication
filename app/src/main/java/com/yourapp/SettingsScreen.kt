@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,10 +107,10 @@ fun NightLifeSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = NightLifeStyle.TextPrimary) },
+                title = { Text(stringResource(R.string.settings_title), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = NightLifeStyle.TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = NightLifeStyle.TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = NightLifeStyle.TextPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface)
@@ -129,12 +130,21 @@ fun NightLifeSettingsScreen(
                 colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Account", fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
+                    Text(stringResource(R.string.settings_account_section), fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("Email: ${currentUser?.email ?: "Unknown"}", color = NightLifeStyle.TextSecondary)
+                    Text(
+                        stringResource(
+                            R.string.settings_email_format,
+                            currentUser?.email ?: stringResource(R.string.settings_unknown_email)
+                        ),
+                        color = NightLifeStyle.TextSecondary
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        "Member since: ${formatDate(currentUser?.createdAt)}",
+                        stringResource(
+                            R.string.settings_member_since_format,
+                            formatDate(currentUser?.createdAt) ?: stringResource(R.string.settings_unknown_email)
+                        ),
                         color = NightLifeStyle.TextSecondary,
                         fontSize = 12.sp
                     )
@@ -151,8 +161,8 @@ fun NightLifeSettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            if (previewBitmap == null) "Change profile photo"
-                            else "Profile photo selected"
+                            if (previewBitmap == null) stringResource(R.string.settings_change_profile_photo)
+                            else stringResource(R.string.auth_profile_photo_selected)
                         )
                     }
                     previewBitmap?.let { bitmap ->
@@ -165,7 +175,7 @@ fun NightLifeSettingsScreen(
                         ) {
                             Image(
                                 bitmap = bitmap.asImageBitmap(),
-                                contentDescription = "Profile photo preview",
+                                contentDescription = stringResource(R.string.settings_profile_photo_preview_content_description),
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
@@ -175,7 +185,7 @@ fun NightLifeSettingsScreen(
                     OutlinedTextField(
                         value = displayName,
                         onValueChange = { displayName = it },
-                        label = { Text("Display name") },
+                        label = { Text(stringResource(R.string.settings_display_name_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = nightlifeTextFieldColors()
@@ -184,7 +194,7 @@ fun NightLifeSettingsScreen(
                     OutlinedTextField(
                         value = bio,
                         onValueChange = { bio = it.take(MAX_BIO_CHARACTERS) },
-                        label = { Text("Bio") },
+                        label = { Text(stringResource(R.string.settings_bio_label)) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = nightlifeTextFieldColors(),
                         supportingText = {
@@ -202,10 +212,11 @@ fun NightLifeSettingsScreen(
                 colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Privacy", fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
+                    Text(stringResource(R.string.settings_privacy_section), fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        if (isPrivate) "Private account (followers only)" else "Public account",
+                        if (isPrivate) stringResource(R.string.settings_private_account_label)
+                        else stringResource(R.string.settings_public_account_label),
                         color = NightLifeStyle.TextSecondary
                     )
                     Switch(
@@ -221,9 +232,9 @@ fun NightLifeSettingsScreen(
                 colors = CardDefaults.cardColors(containerColor = NightLifeStyle.ElevatedSurface)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("App", fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
+                    Text(stringResource(R.string.settings_app_section), fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Notification preferences are coming soon.", color = NightLifeStyle.TextSecondary)
+                    Text(stringResource(R.string.settings_coming_soon), color = NightLifeStyle.TextSecondary)
                 }
             }
 
@@ -240,7 +251,10 @@ fun NightLifeSettingsScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.Accent),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (isSaving) "Saving..." else "Save settings")
+                Text(
+                    if (isSaving) stringResource(R.string.action_saving)
+                    else stringResource(R.string.action_save_settings)
+                )
             }
 
             Button(
@@ -248,7 +262,7 @@ fun NightLifeSettingsScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = NightLifeStyle.AccentDeep),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Logout")
+                Text(stringResource(R.string.action_logout))
             }
         }
     }
@@ -266,8 +280,8 @@ fun NightLifeSettingsScreen(
     }
 }
 
-private fun formatDate(epochMillis: Long?): String {
-    if (epochMillis == null) return "Unknown"
+private fun formatDate(epochMillis: Long?): String? {
+    if (epochMillis == null) return null
     return SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(epochMillis))
 }
 
@@ -316,8 +330,8 @@ private fun ProfilePhotoCropDialog(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Position profile thumbnail", fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
-                Text("Drag and zoom to choose what appears in the circle.", color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.settings_position_thumbnail_title), fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
+                Text(stringResource(R.string.settings_position_thumbnail_hint), color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                 Box(
                     modifier = Modifier
                         .size(280.dp)
@@ -345,7 +359,7 @@ private fun ProfilePhotoCropDialog(
                         }
                         Image(
                             bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "Crop source",
+                            contentDescription = stringResource(R.string.settings_crop_source_content_description),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .matchParentSize()
@@ -379,7 +393,7 @@ private fun ProfilePhotoCropDialog(
                         }
                     }
                 }
-                Text("Zoom", color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.settings_zoom_label), color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                 Slider(
                     value = zoom,
                     onValueChange = { nextZoom ->
@@ -400,7 +414,7 @@ private fun ProfilePhotoCropDialog(
                     valueRange = 1f..3f
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
                     Button(
                         onClick = {
                             sourceBitmap?.let { bitmap ->
@@ -417,7 +431,7 @@ private fun ProfilePhotoCropDialog(
                         enabled = sourceBitmap != null,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Use photo")
+                        Text(stringResource(R.string.action_use_photo))
                     }
                 }
             }

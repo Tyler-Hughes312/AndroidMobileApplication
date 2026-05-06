@@ -210,7 +210,7 @@ fun NightLifeProfileScreen(
                     ?: activeGoing?.let { going ->
                         com.yourapp.model.Venue(
                             id = going.venueId,
-                            name = going.venueName?.takeIf { it.isNotBlank() } ?: "Unknown venue",
+                            name = going.venueName?.takeIf { it.isNotBlank() } ?: VenueDefaults.UNKNOWN_VENUE_NAME,
                             latitude = 0.0,
                             longitude = 0.0,
                             address = null,
@@ -251,11 +251,11 @@ fun NightLifeProfileScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NightLife", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = NightLifeStyle.TextPrimary) },
+                title = { Text(stringResource(R.string.brand_name), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = NightLifeStyle.TextPrimary) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = NightLifeStyle.TextSecondary)
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings), tint = NightLifeStyle.TextSecondary)
                     }
                 }
             )
@@ -267,7 +267,7 @@ fun NightLifeProfileScreen(
                     containerColor = NightLifeStyle.Accent,
                     contentColor = Color.White
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add post")
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.profile_add_post_content_description))
                 }
             }
         },
@@ -285,7 +285,7 @@ fun NightLifeProfileScreen(
                     IconButton(onClick = onNavigateToHome) {
                         Icon(
                             Icons.Filled.Home,
-                            contentDescription = "Home",
+                            contentDescription = stringResource(R.string.nav_home),
                             tint = if (currentPage == 0) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
@@ -293,7 +293,7 @@ fun NightLifeProfileScreen(
                     IconButton(onClick = onNavigateToChats ) {
                         Icon(
                             Icons.Filled.Email,
-                            contentDescription = "Chats",
+                            contentDescription = stringResource(R.string.nav_chats),
                             tint = if (currentPage == 1) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
@@ -301,7 +301,7 @@ fun NightLifeProfileScreen(
                     IconButton(onClick = onNavigateToMap) {
                         Icon(
                             imageVector = Icons.Filled.Place,
-                            contentDescription = "Map",
+                            contentDescription = stringResource(R.string.nav_map),
                             tint = if (currentPage == 2) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
@@ -309,7 +309,7 @@ fun NightLifeProfileScreen(
                     IconButton(onClick = onNavigateToStore) {
                         Icon(
                             Icons.Filled.ShoppingCart,
-                            contentDescription = "Store",
+                            contentDescription = stringResource(R.string.nav_store),
                             tint = if (currentPage == 3) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
@@ -317,7 +317,7 @@ fun NightLifeProfileScreen(
                     IconButton(onClick = onNavigateToProfile) {
                         Icon(
                             Icons.Filled.Person,
-                            contentDescription = "Profile",
+                            contentDescription = stringResource(R.string.nav_profile),
                             tint = if (currentPage == 4) NightLifeStyle.Accent else NightLifeStyle.NavInactive
                         )
                     }
@@ -344,12 +344,13 @@ fun NightLifeProfileScreen(
                         if (!profileUser?.avatarUrl.isNullOrBlank()) {
                             BackendPhoto(
                                 source = profileUser?.avatarUrl,
-                                contentDescription = "Profile photo",
+                                contentDescription = stringResource(R.string.profile_photo_content_description),
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
                             Text(
-                                text = (profileUser?.displayName?.firstOrNull()?.uppercase() ?: "P"),
+                                text = (profileUser?.displayName?.firstOrNull()?.uppercase()
+                                    ?: stringResource(R.string.profile_default_initial)),
                                 color = NightLifeStyle.CyanSoft,
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold
@@ -359,11 +360,11 @@ fun NightLifeProfileScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     val displayName = profileUser?.displayName
                         ?: profileUser?.email?.substringBefore("@")
-                        ?: "Profile"
+                        ?: stringResource(R.string.profile_default_title)
                     val subtitle = if (profileUserId != null && profileUserId == currentUserId) {
-                        "This is your profile"
+                        stringResource(R.string.profile_own_subtitle)
                     } else {
-                        "User profile"
+                        stringResource(R.string.profile_other_subtitle)
                     }
                     Text(
                         text = displayName,
@@ -397,10 +398,10 @@ fun NightLifeProfileScreen(
                     if (!currentUserId.isNullOrBlank() && !profileUserId.isNullOrBlank() && !isViewingOwnProfile) {
                         Spacer(modifier = Modifier.height(10.dp))
                         val followButtonLabel = when {
-                            followActionInProgress -> "Please wait..."
-                            isFollowingProfile -> "Unfollow"
-                            hasPendingFollowRequest -> "Cancel Request"
-                            else -> "Follow"
+                            followActionInProgress -> stringResource(R.string.profile_please_wait)
+                            isFollowingProfile -> stringResource(R.string.profile_unfollow)
+                            hasPendingFollowRequest -> stringResource(R.string.profile_cancel_request)
+                            else -> stringResource(R.string.profile_follow)
                         }
                         Button(
                             onClick = {
@@ -436,13 +437,13 @@ fun NightLifeProfileScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(text = postCount.toString(), fontWeight = FontWeight.Bold, color = NightLifeStyle.TextPrimary)
-                            Text(text = "Posts", color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
+                            Text(text = stringResource(R.string.profile_posts_title), color = NightLifeStyle.TextSecondary, fontSize = 12.sp)
                         }
                         Button(onClick = onOpenFollowers) {
-                            Text("$followerCount followers")
+                            Text(stringResource(R.string.profile_followers_count_format, followerCount))
                         }
                         Button(onClick = onOpenFollowing) {
-                            Text("$followingCount following")
+                            Text(stringResource(R.string.profile_following_count_format, followingCount))
                         }
                     }
                 }
@@ -474,7 +475,7 @@ fun NightLifeProfileScreen(
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Text(
-                            text = "Follow Requests",
+                            text = stringResource(R.string.profile_follow_requests_title),
                             color = NightLifeStyle.TextPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
@@ -482,7 +483,7 @@ fun NightLifeProfileScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         if (pendingRequests.isEmpty()) {
                             Text(
-                                text = "No pending follow requests.",
+                                text = stringResource(R.string.profile_no_pending_follow_requests),
                                 color = NightLifeStyle.TextSecondary,
                                 fontSize = 13.sp
                             )
@@ -512,10 +513,10 @@ fun NightLifeProfileScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Button(onClick = {
                                             chatViewModel.approveFriendRequest(currentUserId, request)
-                                        }) { Text("Approve") }
+                                        }) { Text(stringResource(R.string.action_approve)) }
                                         Button(onClick = {
                                             chatViewModel.denyFriendRequest(currentUserId, request)
-                                        }) { Text("Deny") }
+                                        }) { Text(stringResource(R.string.action_deny)) }
                                     }
                                 }
                             }
@@ -541,7 +542,7 @@ fun NightLifeProfileScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         if (activeVenue == null) {
                             Text(
-                                text = "No spots selected for tonight yet.",
+                                text = stringResource(R.string.profile_no_spots_selected),
                                 color = NightLifeStyle.TextSecondary,
                                 fontSize = 13.sp
                             )
@@ -559,13 +560,13 @@ fun NightLifeProfileScreen(
                                         fontSize = 14.sp
                                     )
                                     Text(
-                                        text = activeVenue!!.address ?: "Address unavailable",
+                                        text = activeVenue!!.address ?: stringResource(R.string.bar_details_address_unavailable),
                                         color = NightLifeStyle.TextSecondary,
                                         fontSize = 12.sp
                                     )
                                 }
                                 Button(onClick = { onOpenBarDetails(activeVenue!!.id) }) {
-                                    Text("Open")
+                                    Text(stringResource(R.string.action_open))
                                 }
                             }
                         }
@@ -573,7 +574,7 @@ fun NightLifeProfileScreen(
                 }
                 item {
                     Text(
-                        text = "Posts",
+                        text = stringResource(R.string.profile_posts_title),
                         color = NightLifeStyle.TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -583,7 +584,7 @@ fun NightLifeProfileScreen(
                 if (posts.isEmpty()) {
                     item {
                         Text(
-                            text = "No posts yet.",
+                            text = stringResource(R.string.profile_no_posts),
                             color = NightLifeStyle.TextSecondary,
                             fontSize = 14.sp,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -608,7 +609,7 @@ fun NightLifeProfileScreen(
                                 ) {
                                     BackendPhoto(
                                         source = postWithCover.coverPhotoUrl,
-                                        contentDescription = "Post cover photo",
+                                        contentDescription = stringResource(R.string.profile_post_cover_content_description),
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .clip(RoundedCornerShape(8.dp))
@@ -624,7 +625,7 @@ fun NightLifeProfileScreen(
             } else if (profileUser?.isPrivate == true) {
                 item {
                     Text(
-                        text = "This private profile requires approved follow to view location and posts.",
+                        text = stringResource(R.string.profile_private_requires_follow),
                         color = NightLifeStyle.TextSecondary,
                         fontSize = 14.sp,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
@@ -691,7 +692,7 @@ fun NightLifeProfileFollowersScreen(
         if (!profileUserId.isNullOrBlank()) viewModel.loadProfile(profileUserId)
     }
     ProfileUsersListScaffold(
-        title = "Followers",
+        title = stringResource(R.string.nav_profile_followers),
         users = followers,
         currentPage = currentPage,
         onBack = onBack,
@@ -726,7 +727,7 @@ fun NightLifeProfileFollowingScreen(
         if (!profileUserId.isNullOrBlank()) viewModel.loadProfile(profileUserId)
     }
     ProfileUsersListScaffold(
-        title = "Following",
+        title = stringResource(R.string.nav_profile_following),
         users = following,
         currentPage = currentPage,
         onBack = onBack,
@@ -774,7 +775,7 @@ fun NightLifeProfilePostDetailScreen(
     val activeUserId = FirebaseAuth.getInstance().currentUser?.uid ?: currentUserId
     val activeDisplayName = appData.currentUser?.displayName
         ?: appData.currentUser?.email?.substringBefore("@")
-        ?: "NightLife User"
+        ?: stringResource(R.string.profile_nightlife_user)
     val orderedFeed = if (postsWithCover.isNotEmpty() && selectedIndex in postsWithCover.indices) {
         postsWithCover.drop(selectedIndex) + postsWithCover.take(selectedIndex)
     } else {
@@ -783,18 +784,18 @@ fun NightLifeProfilePostDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Posts", color = NightLifeStyle.TextPrimary) },
+                title = { Text(stringResource(R.string.profile_posts_title), color = NightLifeStyle.TextPrimary) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 navigationIcon = {
                     Button(onClick = onBack) {
-                        Text("Back", color = Color.White)
+                        Text(stringResource(R.string.action_back), color = Color.White)
                     }
                 },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             Icons.Filled.Settings,
-                            contentDescription = "Settings",
+                            contentDescription = stringResource(R.string.action_settings),
                             tint = NightLifeStyle.TextSecondary
                         )
                     }
@@ -821,7 +822,7 @@ fun NightLifeProfilePostDetailScreen(
             if (orderedFeed.isEmpty()) {
                 item {
                     Text(
-                        text = "No posts yet.",
+                        text = stringResource(R.string.profile_no_posts),
                         color = NightLifeStyle.TextSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
@@ -862,7 +863,7 @@ fun NightLifeProfilePostDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = profileUser?.displayName ?: "NightLife User",
+                                text = profileUser?.displayName ?: stringResource(R.string.profile_nightlife_user),
                                 color = NightLifeStyle.TextPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
@@ -870,7 +871,7 @@ fun NightLifeProfilePostDetailScreen(
                         }
                         BackendPhoto(
                             source = postWithCover.coverPhotoUrl,
-                            contentDescription = "Post photo",
+                            contentDescription = stringResource(R.string.profile_post_photo_content_description),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(320.dp)
@@ -898,7 +899,7 @@ fun NightLifeProfilePostDetailScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.FavoriteBorder,
-                                        contentDescription = "Like",
+                                        contentDescription = stringResource(R.string.profile_like_content_description),
                                         tint = if (likedByCurrentUser) Color(0xFFDC2626) else NightLifeStyle.TextPrimary
                                     )
                                 }
@@ -921,7 +922,11 @@ fun NightLifeProfilePostDetailScreen(
                                     enabled = !isDeletingPost
                                 ) {
                                     Text(
-                                        text = if (isDeletingPost) "Deleting..." else "Delete post",
+                                        text = if (isDeletingPost) {
+                                            stringResource(R.string.action_deleting)
+                                        } else {
+                                            stringResource(R.string.action_delete_post)
+                                        },
                                         color = Color(0xFFDC2626)
                                     )
                                 }
@@ -930,11 +935,14 @@ fun NightLifeProfilePostDetailScreen(
                         Column(modifier = Modifier.padding(horizontal = 14.dp)) {
                             Text(
                                 text = when {
-                                    likeCount <= 0 -> "Be the first to like this"
-                                    likeCount == 1 && likedByCurrentUser -> "Liked by you"
-                                    likeCount == 1 -> "1 like"
-                                    likedByCurrentUser -> "Liked by you and ${likeCount - 1} others"
-                                    else -> "$likeCount likes"
+                                    likeCount <= 0 -> stringResource(R.string.profile_be_first_like)
+                                    likeCount == 1 && likedByCurrentUser -> stringResource(R.string.profile_liked_by_you)
+                                    likeCount == 1 -> stringResource(R.string.profile_one_like)
+                                    likedByCurrentUser -> stringResource(
+                                        R.string.profile_liked_by_you_and_others_format,
+                                        likeCount - 1
+                                    )
+                                    else -> stringResource(R.string.profile_likes_count_format, likeCount)
                                 },
                                 color = NightLifeStyle.TextPrimary,
                                 fontWeight = FontWeight.SemiBold,
@@ -942,7 +950,7 @@ fun NightLifeProfilePostDetailScreen(
                             )
                             post.caption?.takeIf { it.isNotBlank() }?.let { caption ->
                                 Text(
-                                    text = "${profileUser?.displayName ?: "user"} $caption",
+                                    text = "${profileUser?.displayName ?: stringResource(R.string.profile_user_fallback)} $caption",
                                     color = NightLifeStyle.TextPrimary,
                                     fontSize = 14.sp,
                                     modifier = Modifier.padding(top = 4.dp)
@@ -950,9 +958,9 @@ fun NightLifeProfilePostDetailScreen(
                             }
                             Text(
                                 text = if (commentsForPost.isEmpty()) {
-                                    "No comments yet"
+                                    stringResource(R.string.profile_no_comments)
                                 } else {
-                                    "Comments"
+                                    stringResource(R.string.profile_comments_title)
                                 },
                                 color = NightLifeStyle.TextSecondary,
                                 fontSize = 13.sp,
@@ -975,7 +983,7 @@ fun NightLifeProfilePostDetailScreen(
                                 OutlinedTextField(
                                     value = inlineCommentInput[post.id] ?: "",
                                     onValueChange = { inlineCommentInput[post.id] = it },
-                                    placeholder = { Text("Add a comment...") },
+                                    placeholder = { Text(stringResource(R.string.profile_add_comment_placeholder)) },
                                     modifier = Modifier.weight(1f),
                                     colors = profileOutlinedFieldColors()
                                 )
@@ -1005,7 +1013,13 @@ fun NightLifeProfilePostDetailScreen(
                                     ,
                                     enabled = !isSubmittingComment
                                 ) {
-                                    Text(if (isSubmittingComment) "Posting..." else "Post")
+                                    Text(
+                                        if (isSubmittingComment) {
+                                            stringResource(R.string.profile_posting)
+                                        } else {
+                                            stringResource(R.string.action_post)
+                                        }
+                                    )
                                 }
                             }
                             Text(
@@ -1043,11 +1057,11 @@ private fun ProfileUsersListScaffold(
                 title = { Text(title, color = NightLifeStyle.TextPrimary) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = NightLifeStyle.Surface),
                 navigationIcon = {
-                    Button(onClick = onBack) { Text("Back", color = Color.White) }
+                    Button(onClick = onBack) { Text(stringResource(R.string.action_back), color = Color.White) }
                 },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = NightLifeStyle.TextSecondary)
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings), tint = NightLifeStyle.TextSecondary)
                     }
                 }
             )
@@ -1130,35 +1144,35 @@ private fun ProfileBottomBar(
             IconButton(onClick = onNavigateToHome) {
                 Icon(
                     Icons.Filled.Home,
-                    contentDescription = "Home",
+                    contentDescription = stringResource(R.string.nav_home),
                     tint = if (currentPage == 0) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
             IconButton(onClick = onNavigateToChats) {
                 Icon(
                     Icons.Filled.Email,
-                    contentDescription = "Chats",
+                    contentDescription = stringResource(R.string.nav_chats),
                     tint = if (currentPage == 1) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
             IconButton(onClick = onNavigateToMap) {
                 Icon(
                     imageVector = Icons.Filled.Place,
-                    contentDescription = "Map",
+                    contentDescription = stringResource(R.string.nav_map),
                     tint = if (currentPage == 2) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
             IconButton(onClick = onNavigateToStore) {
                 Icon(
                     Icons.Filled.ShoppingCart,
-                    contentDescription = "Store",
+                    contentDescription = stringResource(R.string.nav_store),
                     tint = if (currentPage == 3) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
             IconButton(onClick = onNavigateToProfile) {
                 Icon(
                     Icons.Filled.Person,
-                    contentDescription = "Profile",
+                    contentDescription = stringResource(R.string.nav_profile),
                     tint = if (currentPage == 4) NightLifeStyle.Cyan else NightLifeStyle.NavInactive
                 )
             }
@@ -1261,7 +1275,7 @@ private fun AddPostSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = "Create post",
+                text = stringResource(R.string.profile_create_post_title),
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp,
                 color = NightLifeStyle.TextPrimary
@@ -1289,14 +1303,14 @@ private fun AddPostSheet(
                 Spacer(modifier = Modifier.height(8.dp))
                 BackendPhoto(
                     source = selectedImageUris.first().toString(),
-                    contentDescription = "Selected post photo",
+                    contentDescription = stringResource(R.string.profile_selected_post_photo_content_description),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(180.dp)
                         .clip(RoundedCornerShape(10.dp))
                 )
                 Text(
-                    text = "${selectedImageUris.size} photo(s) selected",
+                    text = stringResource(R.string.profile_selected_photos_count_format, selectedImageUris.size),
                     color = NightLifeStyle.TextSecondary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 6.dp)
@@ -1307,8 +1321,8 @@ private fun AddPostSheet(
                 value = caption,
                 onValueChange = { caption = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Caption") },
-                placeholder = { Text("Write a caption...") },
+                label = { Text(stringResource(R.string.profile_caption_label)) },
+                placeholder = { Text(stringResource(R.string.profile_caption_placeholder)) },
                 colors = profileOutlinedFieldColors()
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -1328,8 +1342,8 @@ private fun AddPostSheet(
                     modifier = Modifier
                         .menuAnchor()
                         .fillMaxWidth(),
-                    label = { Text("Tagged venue") },
-                    placeholder = { Text("Search bar/club (optional)") },
+                    label = { Text(stringResource(R.string.profile_tagged_venue_label)) },
+                    placeholder = { Text(stringResource(R.string.profile_search_venue_placeholder)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = venueMenuExpanded) },
                     colors = profileOutlinedFieldColors()
                 )
@@ -1338,7 +1352,7 @@ private fun AddPostSheet(
                     onDismissRequest = { venueMenuExpanded = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("No venue tag") },
+                        text = { Text(stringResource(R.string.profile_no_venue_tag)) },
                         onClick = {
                             selectedVenue = null
                             venueSearchQuery = ""
@@ -1374,7 +1388,7 @@ private fun AddPostSheet(
                 enabled = selectedImageUris.isNotEmpty() || caption.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Post")
+                Text(stringResource(R.string.action_post))
             }
         }
     }
@@ -1398,7 +1412,7 @@ private fun BackendPhoto(
             modifier = modifier.background(Color(0xFFE2E8F0)),
             contentAlignment = Alignment.Center
         ) {
-            Text("No post photo", color = Color(0xFF64748B), fontSize = 12.sp)
+            Text(stringResource(R.string.profile_no_post_photo), color = Color(0xFF64748B), fontSize = 12.sp)
         }
     }
 }
