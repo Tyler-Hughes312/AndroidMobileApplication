@@ -13,6 +13,9 @@ package com.yourapp
 // Prompt: "Implement Firebase-Primary Data Migration Plan"
 //         → AppData bootstrap now pulls Firebase-first through repositories and hydrates Room cache.
 
+// Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
+//         → Moved auth validation/error messages and repeated defaults into shared constants/resources and reduced duplicate auth flow checks.
+
 import android.os.Bundle
 import android.net.Uri
 import android.util.Patterns

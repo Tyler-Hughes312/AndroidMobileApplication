@@ -4,6 +4,8 @@ package com.yourapp
 // Prompt: "backend and MVVM for the chats is built out" → Chat detail screen: messages list, send field, ViewModel.selectThread/sendMessage, onBack.
 // Prompt:; "help me implement navigation between followers, following,, and posts"
 // Prompt:: "How do I link photos to a new post button"
+// Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
+//         → Replaced chat title/actions/placeholders/content descriptions with string resources and reused shared NightLife styling.
 
 import android.app.Application
 import android.net.Uri

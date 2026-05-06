@@ -1,5 +1,16 @@
 package com.yourapp
 
+// -------- AI usage (prompts) --------
+// Prompt: "Help me connect Stripe given my current ticket shop set up"
+//         → Wired marketplace buy, seller onboarding, checkout launch, and buyer confirmation actions to the Stripe payment service.
+// Prompt: "Make the ticket marketplace page show available tickets, my listings, purchases, and a clean sell ticket flow"
+//         → Built the Compose marketplace screen with active listings, seller listing status, buyer purchase status, and a multi-step post-ticket form.
+// Prompt: "Add a safer ticket transaction flow where funds are held until the buyer confirms the ticket"
+//         → Buyer checkout opens Stripe, paid listings move into held status, and confirming receipt calls the backend payout release flow.
+
+// Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
+//         → Replaced marketplace copy with string resources and reused shared form styling/helpers for repeated ticket UI controls.
+
 import android.app.Application
 import android.content.Intent
 import android.net.Uri

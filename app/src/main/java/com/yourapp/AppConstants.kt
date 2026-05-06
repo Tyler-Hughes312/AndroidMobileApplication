@@ -1,5 +1,9 @@
 package com.yourapp
 
+// -------- AI usage (prompts) --------
+// Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
+//         → Centralized repeated map defaults, auth messages, backend function names, Firestore field names, and shared app constants.
+
 object DefaultMapLocation {
     // Neutral map camera only. This is never displayed as a found user location.
     const val LATITUDE = 0.0

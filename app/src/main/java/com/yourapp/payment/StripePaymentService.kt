@@ -1,5 +1,13 @@
 package com.yourapp.payment
 
+// -------- AI usage (prompts) --------
+// Prompt: "Help me connect Stripe given my current ticket shop set up"
+//         → Added a Stripe payment service that calls Firebase Functions for seller onboarding, buyer checkout, and seller payout release.
+// Prompt: "Use Stripe instead of Square so the ticket marketplace can support real seller payouts"
+//         → Replaced the app-facing payment calls with Stripe callable function names and Stripe-specific result models.
+// Prompt: "Keep Stripe secrets out of the Android app and make the phone call the backend instead"
+//         → The Android service only sends listing, buyer, seller, and amount data to Firebase Functions; secret keys stay server-side.
+
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException

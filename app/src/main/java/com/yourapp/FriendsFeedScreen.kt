@@ -4,6 +4,9 @@ package com.yourapp
 // Prompt: "fix the navigation for on the home screen where it says where your friends are going it should navigate to another screen that is a friends feed screen. Do not implement yet just fix navigation"
 //         → Placeholder screen for friends feed; navigation only (back to home).
 
+// Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
+//         → Replaced friends feed labels/status text with string resources and simplified repeated row/section presentation.
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border

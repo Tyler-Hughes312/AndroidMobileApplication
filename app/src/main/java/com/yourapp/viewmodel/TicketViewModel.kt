@@ -1,5 +1,13 @@
 package com.yourapp.viewmodel
 
+// -------- AI usage (prompts) --------
+// Prompt: "Help me connect Stripe given my current ticket shop set up"
+//         → Kept ticket state in TicketViewModel while payment authorization and payout work are delegated to the Stripe-backed service/backend.
+// Prompt: "Build the ticket marketplace MVVM so listings, purchases, and seller listings update cleanly"
+//         → Added StateFlow-backed active listings, my listings, my purchases, and market average price state for the marketplace UI.
+// Prompt: "Add simple listing review logic before tickets appear in the marketplace"
+//         → Ticket posting checks proof, quantity, and price range to decide whether a listing is active or pending review.
+
 import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider

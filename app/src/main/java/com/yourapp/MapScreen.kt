@@ -1,5 +1,9 @@
 package com.yourapp
 
+// -------- AI usage (prompts) --------
+// Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
+//         → Moved map labels/actions into string resources and reused shared map/location constants instead of inline fallback values.
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context

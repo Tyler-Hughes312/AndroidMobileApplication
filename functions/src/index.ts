@@ -1,3 +1,11 @@
+// -------- AI usage (prompts) --------
+// Prompt: "Help me connect Stripe given my current ticket shop set up"
+//         → Added Firebase callable functions for Stripe seller onboarding, buyer Checkout Sessions, webhook handling, and seller payout release.
+// Prompt: "Use Stripe Connect so buyers can pay the platform first and sellers can be paid after ticket confirmation"
+//         → Implemented separate-charge style checkout records, held payment status updates, and transfer creation after buyer confirmation.
+// Prompt: "Keep the marketplace payment backend secure and do not put Stripe keys in the Android app"
+//         → Stripe API calls use Firebase Functions secrets, and Android calls only authenticated backend functions.
+
 import * as admin from "firebase-admin";
 import {createHmac, timingSafeEqual} from "crypto";
 import {onCall, onRequest, HttpsError} from "firebase-functions/v2/https";

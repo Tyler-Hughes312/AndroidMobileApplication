@@ -12,6 +12,9 @@ package com.yourapp
 //   - Get ProfileViewModel via ProfileViewModelFactory(application) and call loadProfile(profileUserId) in LaunchedEffect.
 //   - Render header, stats, followers/following list views, 3-column posts grid, and post detail with clearPostDetail on back.
 
+// Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
+//         → Reused profile/post string resources, shared styling helpers, and constants for profile limits and display states.
+
 import android.app.Application
 import android.content.Context
 import android.net.Uri

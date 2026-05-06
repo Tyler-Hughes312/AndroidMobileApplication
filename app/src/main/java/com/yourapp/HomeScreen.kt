@@ -6,6 +6,8 @@ package com.yourapp
 // Prompt: "no instead of the xml make the homescreen kotlin the home page" → Home screen is this Compose screen (not activity_home.xml).
 // Prompt: "fix the navigation for on the home screen where it says where your friends are going it should navigate to another screen that is a friends feed screen. Do not implement yet just fix navigation"
 //         → Social card onClick = onNavigateToFriendsFeed; added onNavigateToFriendsFeed parameter.
+// Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
+//         → Replaced repeated UI text with string resources, reused shared map defaults/style constants, and removed duplicate display logic.
 
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility

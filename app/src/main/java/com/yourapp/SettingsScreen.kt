@@ -3,6 +3,8 @@ package com.yourapp
 // -------- AI usage (prompts) --------
 // Prompt: "add functionality for a settings screen instead of notifications tab in the top right corner
 //          of every screen ... user specific including account information, public/private privacy, login/logout."
+// Prompt: "Clean up any hard coded strings we still have left over, as well as any redundant code"
+//         → Centralized reusable settings field colors, bio limits, and shared styling while cleaning repeated settings UI code.
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
