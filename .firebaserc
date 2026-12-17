@@ -1,7 +1,7 @@
 {
   "projects": {
-    "default": "YOUR_FIREBASE_PROJECT_ID",
-    "panda": "YOUR_FIREBASE_PROJECT_ID"
+    "default": "your-firebase-project-id",
+    "panda": "your-firebase-project-id"
   },
   "targets": {},
   "etags": {}

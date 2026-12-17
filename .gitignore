@@ -15,6 +15,9 @@ env/
 .kotlin/
 .vscode/
 
+# Firebase client config. Copy app/google-services.json.example and fill in your project.
+app/google-services.json
+
 # Build artifacts
 **/build/
 /functions/node_modules/

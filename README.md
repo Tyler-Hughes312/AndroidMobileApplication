@@ -77,19 +77,15 @@ bash scripts/verify-env.sh
 
 ## Firebase Configuration
 
-The repository includes Firebase config for Android (`app/google-services.json`) and Firebase project mapping (`.firebaserc`), but you may want to use your own Firebase project.
+Client credentials are not in git. Use your own Firebase project.
 
-### Use an existing/default project from this repo
+1. Create or select a Firebase project.
+2. Register an Android app with package `edu.UC3M.whereuat`.
+3. Download `google-services.json` and save it as `app/google-services.json`. `app/google-services.json.example` shows the expected shape.
+4. Put your Maps SDK key in `google_maps_api_key` in `app/src/main/res/values/strings.xml`.
+5. Set the default project in `.firebaserc` before deploying rules or functions.
 
-No extra change is required for local Android development.
-
-### Use your own Firebase project
-
-1. Create/select a Firebase project.
-2. Register your Android app in Firebase console.
-3. Download a new `google-services.json`.
-4. Replace `app/google-services.json`.
-5. Update `.firebaserc` default project if deploying from your machine.
+Places and Stripe keys belong in Firebase Functions secrets, not in the repo.
 
 ## Cloud Functions Setup (Optional)
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import {randomBytes} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join, dirname} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -59,7 +60,7 @@ async function callRefreshCityViewport(projectId, payload, idToken) {
 
 async function createTempUser(apiKey) {
   const email = `refresh-city-verify-${Date.now()}@example.com`;
-  const password = "YOUR_TEMP_TEST_PASSWORD";
+  const password = `Verify-${randomBytes(18).toString("base64url")}`;
   const signUpUrl = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${apiKey}`;
 
   const response = await fetch(signUpUrl, {
